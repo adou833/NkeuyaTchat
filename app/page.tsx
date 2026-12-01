@@ -194,77 +194,20 @@ export default function HomePage() {
         return;
       }
 
-      const sampleRow = list[0];
-      const detectedPassCol = sampleRow
-        ? readField(sampleRow, ['mot de passe', 'mot_de_passe', 'password', 'mdp']) !== '' ||
-          Object.keys(sampleRow).some((k) =>
-            ['mot de passe', 'mot_de_passe', 'password', 'mdp'].includes(k.toLowerCase().trim())
-          )
-          ? Object.keys(sampleRow).find((k) =>
-              ['mot de passe', 'mot_de_passe', 'password', 'mdp'].includes(k.toLowerCase().trim())
-            )
-          : undefined
-        : undefined;
-
-      const passCandidates = Array.from(
-        new Set([
-          ...(detectedPassCol ? [detectedPassCol] : []),
-          'mot de passe',
-          'mot_de_passe',
-          'password',
-        ])
-      );
-
-      let insertErr: { message: string } | null = null;
-      let inserted = false;
-
-      for (const passCol of passCandidates) {
-        const payload: Record<string, unknown> = {
-          nom_complet: cleanName,
-          téléphone: cleanPhone || null,
-          [passCol]: cleanPass,
-          statut: 'en_attente',
-          salons_autorisés: [],
-        };
-
-        const res1 = await supabase.from('users').insert([payload]);
-        if (!res1.error) {
-          inserted = true;
-          insertErr = null;
-          break;
-        }
-        insertErr = res1.error;
-
-        const minimalPayload: Record<string, unknown> = {
-          nom_complet: cleanName,
-          [passCol]: cleanPass,
-          statut: 'en_attente',
-        };
-        const res2 = await supabase.from('users').insert([minimalPayload]);
-        if (!res2.error) {
-          inserted = true;
-          insertErr = null;
-          break;
-        }
-        insertErr = res2.error;
+      const payload: Record<string, unknown> = {
+        nom_complet: cleanName,
+        'mot de passe': cleanPass,
+        statut: 'en_attente',
+        salons_autorisés: [],
+      };
+      if (cleanPhone) {
+        payload['téléphone'] = cleanPhone;
       }
 
-      if (!inserted) {
-        const withoutPassPayload: Record<string, unknown> = {
-          nom_complet: cleanName,
-          statut: 'en_attente',
-        };
-        const res3 = await supabase.from('users').insert([withoutPassPayload]);
-        if (!res3.error) {
-          inserted = true;
-          insertErr = null;
-        } else {
-          insertErr = res3.error;
-        }
-      }
+      const { error: insertErr } = await supabase.from('users').insert([payload]);
 
-      if (!inserted || insertErr) {
-        setErrorMsg(`Erreur demande d'accès : ${insertErr?.message ?? 'Insertion impossible'}`);
+      if (insertErr) {
+        setErrorMsg(`Erreur demande d'accès : ${insertErr.message}`);
         return;
       }
 
