@@ -24,6 +24,7 @@ interface UserRow {
   nom_complet?: string | null;
   full_name?: string | null;
   'mot de passe'?: string | null;
+  mot_de_passe?: string | null;
   password?: string | null;
   statut?: string | null;
   status?: string | null;
@@ -109,16 +110,37 @@ function getUserStatus(user: UserRow): string {
   return (user.statut ?? user.status ?? 'non défini').trim() || 'non défini';
 }
 
+function getUserStatusColumn(user: UserRow): 'statut' | 'status' {
+  if ('status' in user && !('statut' in user)) {
+    return 'status';
+  }
+  return 'statut';
+}
+
 function getUserPhoneDisplay(user: UserRow): string {
   const val = user['téléphone'] ?? user.phone;
   return typeof val === 'string' && val.trim() ? val.trim() : '—';
 }
 
-function getUserPasswordColumn(user: UserRow): 'mot de passe' | 'password' {
-  if ('password' in user && !('mot de passe' in user)) {
-    return 'password';
+type PasswordCol = 'password' | 'mot de passe' | 'mot_de_passe';
+
+function getUserPasswordColumn(user: UserRow): PasswordCol {
+  if ('mot de passe' in user && !('password' in user)) {
+    return 'mot de passe';
   }
-  return 'mot de passe';
+  if ('mot_de_passe' in user && !('password' in user)) {
+    return 'mot_de_passe';
+  }
+  return 'password';
+}
+
+function detectPasswordColumnFromUsers(users: UserRow[]): PasswordCol {
+  for (const u of users) {
+    if ('password' in u) return 'password';
+    if ('mot de passe' in u) return 'mot de passe';
+    if ('mot_de_passe' in u) return 'mot_de_passe';
+  }
+  return 'password';
 }
 
 export default function AdminDashboard() {
@@ -262,34 +284,54 @@ export default function AdminDashboard() {
     const cleanPhone = newPhone.trim() || null;
     const cleanPass = newPassword.trim() || '1234';
 
-    const payloadFr: Record<string, unknown> = {
-      nom_complet: cleanName,
-      téléphone: cleanPhone,
-      'mot de passe': cleanPass,
-      statut: newStatus,
-      salons_autorisés: extraList,
-    };
+    const preferredPassCol = detectPasswordColumnFromUsers(users);
+    const passCandidates: PasswordCol[] = Array.from(
+      new Set([preferredPassCol, 'password', 'mot de passe', 'mot_de_passe'])
+    );
 
-    let { error } = await supabase.from('users').insert([payloadFr]);
+    let error: { message: string } | null = null;
+    let inserted = false;
 
-    if (
-      error &&
-      (error.message.includes('schema cache') || error.message.includes('column'))
-    ) {
-      const payloadFallback: Record<string, unknown> = {
+    for (const passCol of passCandidates) {
+      const baseFields: Record<string, unknown> = {
         nom_complet: cleanName,
-        'mot de passe': cleanPass,
+        téléphone: cleanPhone,
+        [passCol]: cleanPass,
         statut: newStatus,
         salons_autorisés: extraList,
       };
-      const retry = await supabase.from('users').insert([payloadFallback]);
-      error = retry.error;
+
+      const res = await supabase.from('users').insert([baseFields]);
+      if (!res.error) {
+        error = null;
+        inserted = true;
+        break;
+      }
+
+      error = res.error;
+
+      if (res.error.message.includes('schema cache') || res.error.message.includes('column')) {
+        const retryWithoutPhone = await supabase.from('users').insert([
+          {
+            nom_complet: cleanName,
+            [passCol]: cleanPass,
+            statut: newStatus,
+            salons_autorisés: extraList,
+          },
+        ]);
+        if (!retryWithoutPhone.error) {
+          error = null;
+          inserted = true;
+          break;
+        }
+        error = retryWithoutPhone.error;
+      }
     }
 
     setLoading(false);
 
-    if (error) {
-      setStatusNotice(`Erreur ajout membre : ${error.message}`);
+    if (!inserted || error) {
+      setStatusNotice(`Erreur ajout membre : ${error?.message ?? 'Échec insertion'}`);
       return;
     }
 
@@ -302,11 +344,30 @@ export default function AdminDashboard() {
     await fetchAllUsers();
   };
 
-  const handleValidateMember = async (user: UserRow) => {
-    const { error } = await supabase
+  const updateUserStatusWithFallback = async (user: UserRow, nextStatus: string) => {
+    const primaryCol = getUserStatusColumn(user);
+    let { error } = await supabase
       .from('users')
-      .update({ statut: 'actif' })
+      .update({ [primaryCol]: nextStatus })
       .eq('id', user.id);
+
+    if (
+      error &&
+      (error.message.includes('schema cache') || error.message.includes('column'))
+    ) {
+      const fallbackCol = primaryCol === 'statut' ? 'status' : 'statut';
+      const retry = await supabase
+        .from('users')
+        .update({ [fallbackCol]: nextStatus })
+        .eq('id', user.id);
+      error = retry.error;
+    }
+
+    return error;
+  };
+
+  const handleValidateMember = async (user: UserRow) => {
+    const error = await updateUserStatusWithFallback(user, 'actif');
 
     if (error) {
       setStatusNotice(`Erreur validation membre : ${error.message}`);
@@ -319,10 +380,7 @@ export default function AdminDashboard() {
   const handleToggleMemberStatus = async (user: UserRow) => {
     const current = getUserStatus(user).toLowerCase();
     const nextStatus = current === 'actif' ? 'suspendu' : 'actif';
-    const { error } = await supabase
-      .from('users')
-      .update({ statut: nextStatus })
-      .eq('id', user.id);
+    const error = await updateUserStatusWithFallback(user, nextStatus);
 
     if (error) {
       setStatusNotice(`Erreur statut : ${error.message}`);
@@ -339,26 +397,32 @@ export default function AdminDashboard() {
       return;
     }
 
-    const colName = getUserPasswordColumn(user);
-    let { error } = await supabase
-      .from('users')
-      .update({ [colName]: nextPass })
-      .eq('id', user.id);
+    const primaryCol = getUserPasswordColumn(user);
+    const candidates: PasswordCol[] = Array.from(
+      new Set([primaryCol, 'password', 'mot de passe', 'mot_de_passe'])
+    );
 
-    if (
-      error &&
-      (error.message.includes('schema cache') || error.message.includes('column'))
-    ) {
-      const fallbackCol = colName === 'mot de passe' ? 'password' : 'mot de passe';
-      const retry = await supabase
+    let lastError: { message: string } | null = null;
+    let updated = false;
+
+    for (const colName of candidates) {
+      const res = await supabase
         .from('users')
-        .update({ [fallbackCol]: nextPass })
+        .update({ [colName]: nextPass })
         .eq('id', user.id);
-      error = retry.error;
+      if (!res.error) {
+        lastError = null;
+        updated = true;
+        break;
+      }
+      lastError = res.error;
+      if (!res.error.message.includes('schema cache') && !res.error.message.includes('column')) {
+        break;
+      }
     }
 
-    if (error) {
-      setStatusNotice(`Erreur changement mot de passe : ${error.message}`);
+    if (!updated || lastError) {
+      setStatusNotice(`Erreur changement mot de passe : ${lastError?.message ?? 'Échec mise à jour'}`);
       return;
     }
 
