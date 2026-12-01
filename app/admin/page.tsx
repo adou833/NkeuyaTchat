@@ -114,6 +114,13 @@ function getUserPhoneDisplay(user: UserRow): string {
   return typeof val === 'string' && val.trim() ? val.trim() : '—';
 }
 
+function getUserPasswordColumn(user: UserRow): 'mot de passe' | 'password' {
+  if ('password' in user && !('mot de passe' in user)) {
+    return 'password';
+  }
+  return 'mot de passe';
+}
+
 export default function AdminDashboard() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
@@ -122,6 +129,8 @@ export default function AdminDashboard() {
   const [messages, setMessages] = useState<GenericRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [salonFilter, setSalonFilter] = useState<string>('all');
+  const [memberSearch, setMemberSearch] = useState<string>('');
+  const [passwordInputs, setPasswordInputs] = useState<Record<string, string>>({});
 
   const [newFullName, setNewFullName] = useState('');
   const [newPhone, setNewPhone] = useState('');
@@ -193,6 +202,50 @@ export default function AdminDashboard() {
     setStatusNotice('Message supprimé.');
   };
 
+  const handlePurgeOldMessages = async () => {
+    const thirtyDaysAgoMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const oldMessages = messages.filter((msg) => {
+      const dCol = pickField(msg, DATE_CANDIDATES);
+      if (!dCol || !msg[dCol]) return false;
+      const t = new Date(String(msg[dCol])).getTime();
+      return !Number.isNaN(t) && t < thirtyDaysAgoMs;
+    });
+
+    if (oldMessages.length === 0) {
+      setStatusNotice('Aucun message de plus de 30 jours trouvé.');
+      return;
+    }
+
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        `Supprimer définitivement ${oldMessages.length} message(s) de plus de 30 jours ?`
+      )
+    ) {
+      return;
+    }
+
+    setLoading(true);
+    const idsToDelete = oldMessages
+      .map((m) => m.id)
+      .filter((id): id is string | number => id !== undefined && id !== null);
+
+    let deletedCount = 0;
+    if (idsToDelete.length > 0) {
+      const { error } = await supabase.from('messages').delete().in('id', idsToDelete);
+      if (error) {
+        setLoading(false);
+        setStatusNotice(`Erreur purge messages : ${error.message}`);
+        return;
+      }
+      deletedCount = idsToDelete.length;
+    }
+
+    setLoading(false);
+    setStatusNotice(`${deletedCount} ancien(s) message(s) (> 30 jours) supprimé(s).`);
+    await fetchAllMessages();
+  };
+
   const handleCreateMember = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = newFullName.trim();
@@ -249,6 +302,20 @@ export default function AdminDashboard() {
     await fetchAllUsers();
   };
 
+  const handleValidateMember = async (user: UserRow) => {
+    const { error } = await supabase
+      .from('users')
+      .update({ statut: 'actif' })
+      .eq('id', user.id);
+
+    if (error) {
+      setStatusNotice(`Erreur validation membre : ${error.message}`);
+      return;
+    }
+    setStatusNotice(`Membre "${getUserName(user)}" validé (statut : actif).`);
+    await fetchAllUsers();
+  };
+
   const handleToggleMemberStatus = async (user: UserRow) => {
     const current = getUserStatus(user).toLowerCase();
     const nextStatus = current === 'actif' ? 'suspendu' : 'actif';
@@ -265,6 +332,41 @@ export default function AdminDashboard() {
     await fetchAllUsers();
   };
 
+  const handleChangeMemberPassword = async (user: UserRow) => {
+    const nextPass = (passwordInputs[user.id] ?? '').trim();
+    if (!nextPass) {
+      setStatusNotice(`Saisissez un nouveau mot de passe pour ${getUserName(user)}.`);
+      return;
+    }
+
+    const colName = getUserPasswordColumn(user);
+    let { error } = await supabase
+      .from('users')
+      .update({ [colName]: nextPass })
+      .eq('id', user.id);
+
+    if (
+      error &&
+      (error.message.includes('schema cache') || error.message.includes('column'))
+    ) {
+      const fallbackCol = colName === 'mot de passe' ? 'password' : 'mot de passe';
+      const retry = await supabase
+        .from('users')
+        .update({ [fallbackCol]: nextPass })
+        .eq('id', user.id);
+      error = retry.error;
+    }
+
+    if (error) {
+      setStatusNotice(`Erreur changement mot de passe : ${error.message}`);
+      return;
+    }
+
+    setPasswordInputs((prev) => ({ ...prev, [user.id]: '' }));
+    setStatusNotice(`Mot de passe mis à jour pour ${getUserName(user)}.`);
+    await fetchAllUsers();
+  };
+
   const handleToggleExtraSalonForMember = (userId: string, salonId: string) => {
     if (DEFAULT_SALONS.includes(salonId)) return;
     setUsers((prev) =>
@@ -277,6 +379,19 @@ export default function AdminDashboard() {
         return {
           ...u,
           salons_autorisés: updatedExtra,
+        };
+      })
+    );
+  };
+
+  const handleSetAllExtraSalonsForMember = (userId: string, selectAll: boolean) => {
+    const allExtraIds = EXTRA_SALONS.map((s) => s.id);
+    setUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== userId) return u;
+        return {
+          ...u,
+          salons_autorisés: selectAll ? allExtraIds : [],
         };
       })
     );
@@ -303,6 +418,12 @@ export default function AdminDashboard() {
     const uName = getUserName(user);
     if (isAdminUser(uName)) {
       setStatusNotice("Impossible de supprimer le compte d'Eric MABOM.");
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`Supprimer définitivement le membre "${uName}" ?`)
+    ) {
       return;
     }
     const { error } = await supabase.from('users').delete().eq('id', user.id);
@@ -360,6 +481,16 @@ export default function AdminDashboard() {
     salonFilter === 'all'
       ? messages
       : messages.filter((m) => String(m.salon || '') === salonFilter);
+
+  const normalizedSearch = memberSearch.trim().toLowerCase();
+  const filteredUsers = normalizedSearch
+    ? users.filter((u) => {
+        const nameMatch = getUserName(u).toLowerCase().includes(normalizedSearch);
+        const phoneMatch = getUserPhoneDisplay(u).toLowerCase().includes(normalizedSearch);
+        const statusMatch = getUserStatus(u).toLowerCase().includes(normalizedSearch);
+        return nameMatch || phoneMatch || statusMatch;
+      })
+    : users;
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-[#f0f2f5]">
@@ -430,18 +561,35 @@ export default function AdminDashboard() {
               <h2 className="text-base font-bold text-gray-800">
                 🛡️ Modération des messages
               </h2>
-              <select
-                value={salonFilter}
-                onChange={(e) => setSalonFilter(e.target.value)}
-                className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white"
-              >
-                <option value="all">Tous les salons</option>
-                {SALONS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.icon} {s.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void fetchAllMessages()}
+                  className="border border-gray-300 hover:bg-gray-50 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-700 cursor-pointer"
+                >
+                  🔄 Rafraîchir
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handlePurgeOldMessages()}
+                  className="border border-amber-300 bg-amber-50 hover:bg-amber-100 rounded-lg px-3 py-1.5 text-xs font-semibold text-amber-800 cursor-pointer"
+                >
+                  🧹 Purger &gt; 30j
+                </button>
+                <select
+                  value={salonFilter}
+                  onChange={(e) => setSalonFilter(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white"
+                >
+                  <option value="all">Tous les salons</option>
+                  {SALONS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.icon} {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="divide-y divide-gray-200 max-h-[65vh] overflow-y-auto">
@@ -542,7 +690,7 @@ export default function AdminDashboard() {
                   <option value="suspendu">Suspendu</option>
                 </select>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {EXTRA_SALONS.map((s) => {
                   const active = newExtraSalons.includes(s.id);
                   return (
@@ -564,6 +712,20 @@ export default function AdminDashboard() {
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => setNewExtraSalons(EXTRA_SALONS.map((s) => s.id))}
+                  className="px-2 py-0.5 rounded text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium cursor-pointer"
+                >
+                  Tout cocher
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewExtraSalons([])}
+                  className="px-2 py-0.5 rounded text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium cursor-pointer"
+                >
+                  Tout décocher
+                </button>
               </div>
               <button
                 type="submit"
@@ -575,11 +737,29 @@ export default function AdminDashboard() {
             </form>
 
             <div className="bg-white rounded-xl shadow p-5 space-y-3">
-              <h2 className="text-base font-bold text-gray-800 border-b pb-2">
-                👥 Membres enregistrés ({users.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+                <h2 className="text-base font-bold text-gray-800">
+                  👥 Membres enregistrés ({filteredUsers.length}/{users.length})
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Rechercher nom, tél, statut..."
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    className="border border-gray-300 rounded-lg px-3 py-1.5 text-xs bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void fetchAllUsers()}
+                    className="border border-gray-300 hover:bg-gray-50 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-700 cursor-pointer"
+                  >
+                    🔄 Rafraîchir
+                  </button>
+                </div>
+              </div>
               <div className="space-y-3">
-                {users.map((u) => {
+                {filteredUsers.map((u) => {
                   const extraAllowed = getExtraAllowedSalons(u);
                   const currentStatut = getUserStatus(u);
                   const isActive = currentStatut.toLowerCase() === 'actif';
@@ -589,7 +769,7 @@ export default function AdminDashboard() {
                       key={u.id}
                       className="border border-gray-200 rounded-xl p-3.5 space-y-2.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="font-bold text-sm text-gray-900">{uName}</p>
                           <p className="text-xs text-gray-500">
@@ -605,7 +785,16 @@ export default function AdminDashboard() {
                             </span>
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!isActive && (
+                            <button
+                              type="button"
+                              onClick={() => void handleValidateMember(u)}
+                              className="px-2.5 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-semibold cursor-pointer"
+                            >
+                              ✓ Valider
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handleToggleMemberStatus(u)}
@@ -623,6 +812,28 @@ export default function AdminDashboard() {
                             </button>
                           )}
                         </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+                        <input
+                          type="text"
+                          placeholder="Nouveau mot de passe"
+                          value={passwordInputs[u.id] ?? ''}
+                          onChange={(e) =>
+                            setPasswordInputs((prev) => ({
+                              ...prev,
+                              [u.id]: e.target.value,
+                            }))
+                          }
+                          className="border border-gray-300 rounded px-2.5 py-1 text-xs bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleChangeMemberPassword(u)}
+                          className="px-2.5 py-1 rounded bg-sky-100 hover:bg-sky-200 text-[#0284c7] text-xs font-semibold cursor-pointer"
+                        >
+                          🔑 Changer mot de passe
+                        </button>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-gray-100">
@@ -648,6 +859,20 @@ export default function AdminDashboard() {
                         })}
                         <button
                           type="button"
+                          onClick={() => handleSetAllExtraSalonsForMember(u.id, true)}
+                          className="px-2 py-0.5 rounded text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium cursor-pointer"
+                        >
+                          Tout cocher
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSetAllExtraSalonsForMember(u.id, false)}
+                          className="px-2 py-0.5 rounded text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium cursor-pointer"
+                        >
+                          Tout décocher
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => void handleSaveMemberSalons(u)}
                           className="ml-auto bg-[#0284c7] text-white text-[10px] px-2.5 py-1 rounded font-semibold cursor-pointer"
                         >
@@ -668,26 +893,32 @@ export default function AdminDashboard() {
               🏛️ Salons de nkeuya-tchat
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {SALONS.map((s) => (
-                <div
-                  key={s.id}
-                  className="border border-gray-200 rounded-lg p-4 bg-gray-50 flex flex-col justify-between"
-                >
-                  <div>
-                    <h3 className="font-bold text-[#0284c7]">
-                      {s.icon} {s.name}
-                    </h3>
-                    <p className="text-xs text-gray-500 mt-1">Slug : {s.id}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => router.push(`/salon/${s.id}`)}
-                    className="mt-4 text-xs font-semibold text-[#0284c7] hover:underline text-left cursor-pointer"
+              {SALONS.map((s) => {
+                const count = messages.filter((m) => String(m.salon || '') === s.id).length;
+                return (
+                  <div
+                    key={s.id}
+                    className="border border-gray-200 rounded-lg p-4 bg-gray-50 flex flex-col justify-between"
                   >
-                    Ouvrir le salon →
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <h3 className="font-bold text-[#0284c7]">
+                        {s.icon} {s.name}
+                      </h3>
+                      <p className="text-xs text-gray-500 mt-1">Slug : {s.id}</p>
+                      <p className="text-xs text-gray-600 mt-1 font-medium">
+                        Messages : {count}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => router.push(`/salon/${s.id}`)}
+                      className="mt-4 text-xs font-semibold text-[#0284c7] hover:underline text-left cursor-pointer"
+                    >
+                      Ouvrir le salon →
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
