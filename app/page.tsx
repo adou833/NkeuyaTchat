@@ -98,7 +98,7 @@ export default function HomePage() {
       const targetLower = cleanName.toLowerCase().replace(/\s+/g, ' ');
 
       const matched = rows.find((row) => {
-        const rowName = readField(row, ['nom_complet', 'full_name', 'nom', 'name'])
+        const rowName = readField(row, ['full_name', 'nom_complet', 'nom', 'name'])
           .toLowerCase()
           .replace(/\s+/g, ' ');
         return rowName === targetLower;
@@ -109,7 +109,7 @@ export default function HomePage() {
         return;
       }
 
-      const rowStatus = readField(matched, ['statut', 'status']).toLowerCase();
+      const rowStatus = readField(matched, ['status', 'statut']).toLowerCase();
       if (rowStatus === 'suspendu' || rowStatus === 'suspended' || rowStatus === 'bloqué') {
         setErrorMsg("Votre compte est suspendu. Contactez l'administrateur.");
         return;
@@ -121,9 +121,9 @@ export default function HomePage() {
       }
 
       const storedPassword = readField(matched, [
+        'password',
         'mot de passe',
         'mot_de_passe',
-        'password',
         'mdp',
       ]);
       if (storedPassword && storedPassword !== cleanPass) {
@@ -132,11 +132,11 @@ export default function HomePage() {
       }
 
       const displayName =
-        readField(matched, ['nom_complet', 'full_name', 'nom', 'name']) || cleanName;
+        readField(matched, ['full_name', 'nom_complet', 'nom', 'name']) || cleanName;
       const isEricAdmin = displayName.toLowerCase().replace(/\s+/g, ' ') === 'eric mabom';
 
       const extraSalons = parseSalonArray(
-        matched['salons_autorisés'] ?? matched.allowed_salons ?? matched.salons
+        matched.allowed_salons ?? matched['salons_autorisés'] ?? matched.salons
       ).filter((id) => !DEFAULT_SALONS.includes(id));
 
       const allowedSalons = isEricAdmin
@@ -183,7 +183,7 @@ export default function HomePage() {
       const list = Array.isArray(existingRows) ? (existingRows as UserRecord[]) : [];
       const targetLower = cleanName.toLowerCase().replace(/\s+/g, ' ');
       const alreadyExists = list.some((row) => {
-        const rowName = readField(row, ['nom_complet', 'full_name', 'nom', 'name'])
+        const rowName = readField(row, ['full_name', 'nom_complet', 'nom', 'name'])
           .toLowerCase()
           .replace(/\s+/g, ' ');
         return rowName === targetLower;
@@ -195,13 +195,14 @@ export default function HomePage() {
       }
 
       const payload: Record<string, unknown> = {
-        nom_complet: cleanName,
-        'mot de passe': cleanPass,
-        statut: 'en_attente',
-        salons_autorisés: [],
+        full_name: cleanName,
+        password: cleanPass,
+        status: 'en_attente',
+        allowed_salons: DEFAULT_SALONS,
+        salons: DEFAULT_SALONS,
       };
       if (cleanPhone) {
-        payload['téléphone'] = cleanPhone;
+        payload.phone = cleanPhone;
       }
 
       const { error: insertErr } = await supabase.from('users').insert([payload]);
