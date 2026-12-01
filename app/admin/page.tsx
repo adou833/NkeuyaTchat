@@ -134,15 +134,6 @@ function getUserPasswordColumn(user: UserRow): PasswordCol {
   return 'password';
 }
 
-function detectPasswordColumnFromUsers(users: UserRow[]): PasswordCol {
-  for (const u of users) {
-    if ('password' in u) return 'password';
-    if ('mot de passe' in u) return 'mot de passe';
-    if ('mot_de_passe' in u) return 'mot_de_passe';
-  }
-  return 'password';
-}
-
 export default function AdminDashboard() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
@@ -284,54 +275,22 @@ export default function AdminDashboard() {
     const cleanPhone = newPhone.trim() || null;
     const cleanPass = newPassword.trim() || '1234';
 
-    const preferredPassCol = detectPasswordColumnFromUsers(users);
-    const passCandidates: PasswordCol[] = Array.from(
-      new Set([preferredPassCol, 'password', 'mot de passe', 'mot_de_passe'])
-    );
-
-    let error: { message: string } | null = null;
-    let inserted = false;
-
-    for (const passCol of passCandidates) {
-      const baseFields: Record<string, unknown> = {
-        nom_complet: cleanName,
-        téléphone: cleanPhone,
-        [passCol]: cleanPass,
-        statut: newStatus,
-        salons_autorisés: extraList,
-      };
-
-      const res = await supabase.from('users').insert([baseFields]);
-      if (!res.error) {
-        error = null;
-        inserted = true;
-        break;
-      }
-
-      error = res.error;
-
-      if (res.error.message.includes('schema cache') || res.error.message.includes('column')) {
-        const retryWithoutPhone = await supabase.from('users').insert([
-          {
-            nom_complet: cleanName,
-            [passCol]: cleanPass,
-            statut: newStatus,
-            salons_autorisés: extraList,
-          },
-        ]);
-        if (!retryWithoutPhone.error) {
-          error = null;
-          inserted = true;
-          break;
-        }
-        error = retryWithoutPhone.error;
-      }
+    const payload: Record<string, unknown> = {
+      nom_complet: cleanName,
+      password: cleanPass,
+      statut: newStatus,
+      salons_autorisés: extraList,
+    };
+    if (cleanPhone) {
+      payload['téléphone'] = cleanPhone;
     }
+
+    const { error } = await supabase.from('users').insert([payload]);
 
     setLoading(false);
 
-    if (!inserted || error) {
-      setStatusNotice(`Erreur ajout membre : ${error?.message ?? 'Échec insertion'}`);
+    if (error) {
+      setStatusNotice(`Erreur ajout membre : ${error.message}`);
       return;
     }
 
