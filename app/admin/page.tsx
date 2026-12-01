@@ -21,20 +21,20 @@ type GenericRow = Record<string, unknown>;
 
 interface UserRow {
   id: string;
-  nom_complet?: string | null;
   full_name?: string | null;
-  'mot de passe'?: string | null;
-  mot_de_passe?: string | null;
+  nom_complet?: string | null;
   password?: string | null;
-  statut?: string | null;
+  mot_de_passe?: string | null;
+  'mot de passe'?: string | null;
   status?: string | null;
-  salons?: string | null;
-  salons_autorisés?: string[] | string | null;
-  allowed_salons?: string[] | string | null;
-  téléphone?: string | null;
+  statut?: string | null;
   phone?: string | null;
-  créé_à?: string | null;
+  téléphone?: string | null;
+  allowed_salons?: string[] | string | null;
+  salons_autorisés?: string[] | string | null;
+  salons?: string[] | string | null;
   created_at?: string | null;
+  créé_à?: string | null;
 }
 
 const TEXT_CANDIDATES = ['contenu', 'message', 'texte', 'content', 'body', 'text'];
@@ -45,8 +45,8 @@ const SENDER_CANDIDATES = [
   'sender',
   'author',
   'auteur',
-  'nom_complet',
   'full_name',
+  'nom_complet',
 ];
 const DATE_CANDIDATES = ['créer_à', 'cree_a', 'créé_à', 'created_at', 'date'];
 
@@ -97,41 +97,22 @@ function parseRawSalonList(raw: unknown): string[] {
 }
 
 function getExtraAllowedSalons(user: UserRow): string[] {
-  const raw = user['salons_autorisés'] ?? user.allowed_salons ?? user.salons;
+  const raw = user.allowed_salons ?? user['salons_autorisés'] ?? user.salons;
   const list = parseRawSalonList(raw);
   return Array.from(new Set(list.filter((id) => !DEFAULT_SALONS.includes(id))));
 }
 
 function getUserName(user: UserRow): string {
-  return (user.nom_complet ?? user.full_name ?? 'Sans nom').trim() || 'Sans nom';
+  return (user.full_name ?? user.nom_complet ?? 'Sans nom').trim() || 'Sans nom';
 }
 
 function getUserStatus(user: UserRow): string {
-  return (user.statut ?? user.status ?? 'non défini').trim() || 'non défini';
-}
-
-function getUserStatusColumn(user: UserRow): 'statut' | 'status' {
-  if ('status' in user && !('statut' in user)) {
-    return 'status';
-  }
-  return 'statut';
+  return (user.status ?? user.statut ?? 'non défini').trim() || 'non défini';
 }
 
 function getUserPhoneDisplay(user: UserRow): string {
-  const val = user['téléphone'] ?? user.phone;
+  const val = user.phone ?? user['téléphone'];
   return typeof val === 'string' && val.trim() ? val.trim() : '—';
-}
-
-type PasswordCol = 'password' | 'mot de passe' | 'mot_de_passe';
-
-function getUserPasswordColumn(user: UserRow): PasswordCol {
-  if ('mot de passe' in user && !('password' in user)) {
-    return 'mot de passe';
-  }
-  if ('mot_de_passe' in user && !('password' in user)) {
-    return 'mot_de_passe';
-  }
-  return 'password';
 }
 
 export default function AdminDashboard() {
@@ -185,8 +166,8 @@ export default function AdminDashboard() {
     }
     if (Array.isArray(data)) {
       const list = [...(data as UserRow[])].sort((a, b) => {
-        const da = a['créé_à'] ?? a.created_at;
-        const db = b['créé_à'] ?? b.created_at;
+        const da = a.created_at ?? a['créé_à'];
+        const db = b.created_at ?? b['créé_à'];
         const ta = da ? new Date(String(da)).getTime() : 0;
         const tb = db ? new Date(String(db)).getTime() : 0;
         return tb - ta;
@@ -272,17 +253,19 @@ export default function AdminDashboard() {
     const extraList = Array.from(
       new Set(newExtraSalons.filter((id) => !DEFAULT_SALONS.includes(id)))
     );
+    const allAllowedSalons = Array.from(new Set([...DEFAULT_SALONS, ...extraList]));
     const cleanPhone = newPhone.trim() || null;
     const cleanPass = newPassword.trim() || '1234';
 
     const payload: Record<string, unknown> = {
-      nom_complet: cleanName,
+      full_name: cleanName,
       password: cleanPass,
-      statut: newStatus,
-      salons_autorisés: extraList,
+      status: newStatus,
+      allowed_salons: allAllowedSalons,
+      salons: allAllowedSalons,
     };
     if (cleanPhone) {
-      payload['téléphone'] = cleanPhone;
+      payload.phone = cleanPhone;
     }
 
     const { error } = await supabase.from('users').insert([payload]);
@@ -303,30 +286,11 @@ export default function AdminDashboard() {
     await fetchAllUsers();
   };
 
-  const updateUserStatusWithFallback = async (user: UserRow, nextStatus: string) => {
-    const primaryCol = getUserStatusColumn(user);
-    let { error } = await supabase
-      .from('users')
-      .update({ [primaryCol]: nextStatus })
-      .eq('id', user.id);
-
-    if (
-      error &&
-      (error.message.includes('schema cache') || error.message.includes('column'))
-    ) {
-      const fallbackCol = primaryCol === 'statut' ? 'status' : 'statut';
-      const retry = await supabase
-        .from('users')
-        .update({ [fallbackCol]: nextStatus })
-        .eq('id', user.id);
-      error = retry.error;
-    }
-
-    return error;
-  };
-
   const handleValidateMember = async (user: UserRow) => {
-    const error = await updateUserStatusWithFallback(user, 'actif');
+    const { error } = await supabase
+      .from('users')
+      .update({ status: 'actif' })
+      .eq('id', user.id);
 
     if (error) {
       setStatusNotice(`Erreur validation membre : ${error.message}`);
@@ -339,7 +303,10 @@ export default function AdminDashboard() {
   const handleToggleMemberStatus = async (user: UserRow) => {
     const current = getUserStatus(user).toLowerCase();
     const nextStatus = current === 'actif' ? 'suspendu' : 'actif';
-    const error = await updateUserStatusWithFallback(user, nextStatus);
+    const { error } = await supabase
+      .from('users')
+      .update({ status: nextStatus })
+      .eq('id', user.id);
 
     if (error) {
       setStatusNotice(`Erreur statut : ${error.message}`);
@@ -356,32 +323,13 @@ export default function AdminDashboard() {
       return;
     }
 
-    const primaryCol = getUserPasswordColumn(user);
-    const candidates: PasswordCol[] = Array.from(
-      new Set([primaryCol, 'password', 'mot de passe', 'mot_de_passe'])
-    );
+    const { error } = await supabase
+      .from('users')
+      .update({ password: nextPass })
+      .eq('id', user.id);
 
-    let lastError: { message: string } | null = null;
-    let updated = false;
-
-    for (const colName of candidates) {
-      const res = await supabase
-        .from('users')
-        .update({ [colName]: nextPass })
-        .eq('id', user.id);
-      if (!res.error) {
-        lastError = null;
-        updated = true;
-        break;
-      }
-      lastError = res.error;
-      if (!res.error.message.includes('schema cache') && !res.error.message.includes('column')) {
-        break;
-      }
-    }
-
-    if (!updated || lastError) {
-      setStatusNotice(`Erreur changement mot de passe : ${lastError?.message ?? 'Échec mise à jour'}`);
+    if (error) {
+      setStatusNotice(`Erreur changement mot de passe : ${error.message}`);
       return;
     }
 
@@ -399,9 +347,11 @@ export default function AdminDashboard() {
         const updatedExtra = currentExtra.includes(salonId)
           ? currentExtra.filter((s) => s !== salonId)
           : [...currentExtra, salonId];
+        const nextAll = Array.from(new Set([...DEFAULT_SALONS, ...updatedExtra]));
         return {
           ...u,
-          salons_autorisés: updatedExtra,
+          allowed_salons: nextAll,
+          salons: nextAll,
         };
       })
     );
@@ -409,12 +359,16 @@ export default function AdminDashboard() {
 
   const handleSetAllExtraSalonsForMember = (userId: string, selectAll: boolean) => {
     const allExtraIds = EXTRA_SALONS.map((s) => s.id);
+    const nextAll = selectAll
+      ? Array.from(new Set([...DEFAULT_SALONS, ...allExtraIds]))
+      : [...DEFAULT_SALONS];
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id !== userId) return u;
         return {
           ...u,
-          salons_autorisés: selectAll ? allExtraIds : [],
+          allowed_salons: nextAll,
+          salons: nextAll,
         };
       })
     );
@@ -422,10 +376,12 @@ export default function AdminDashboard() {
 
   const handleSaveMemberSalons = async (user: UserRow) => {
     const extraList = getExtraAllowedSalons(user);
+    const allAllowedSalons = Array.from(new Set([...DEFAULT_SALONS, ...extraList]));
     const { error } = await supabase
       .from('users')
       .update({
-        salons_autorisés: extraList,
+        allowed_salons: allAllowedSalons,
+        salons: allAllowedSalons,
       })
       .eq('id', user.id);
 
