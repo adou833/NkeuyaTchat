@@ -170,7 +170,9 @@ export default function SalonPage() {
         ? parseSalonIds(matched['salons_autorisés'] ?? matched.allowed_salons ?? matched.salons)
         : [];
 
-      const merged = Array.from(new Set([...DEFAULT_SALONS, ...extraList]));
+      const merged = Array.from(
+        new Set([...DEFAULT_SALONS, ...extraList, 'petits-fils-et-filles'])
+      );
       setAllowedSalonIds(merged);
     };
 
@@ -179,7 +181,7 @@ export default function SalonPage() {
 
   const visibleSalons =
     allowedSalonIds === null
-      ? []
+      ? SALONS
       : SALONS.filter((s) => allowedSalonIds.includes(s.id));
 
   const currentSalon =
