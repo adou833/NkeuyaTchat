@@ -86,6 +86,11 @@ export default function SalonPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const isDraggingRef = useRef(false);
+  const dragMovedRef = useRef(false);
+  const startXRef = useRef(0);
+  const startScrollLeftRef = useRef(0);
 
   const syncSalonFromUrl = useCallback(() => {
     setSalonId(getSalonIdFromLocation());
@@ -192,8 +197,43 @@ export default function SalonPage() {
   }, [rows.length, currentSalon.id]);
 
   const handleOpenSalon = (targetId: string) => {
+    if (dragMovedRef.current) {
+      dragMovedRef.current = false;
+      return;
+    }
     setSalonId(targetId);
     router.push(`/salon/${targetId}`);
+  };
+
+  const handleNavMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+    const el = navRef.current;
+    if (!el) return;
+    isDraggingRef.current = true;
+    dragMovedRef.current = false;
+    startXRef.current = e.pageX - el.offsetLeft;
+    startScrollLeftRef.current = el.scrollLeft;
+  };
+
+  const handleNavMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    if (!isDraggingRef.current || !navRef.current) return;
+    const x = e.pageX - navRef.current.offsetLeft;
+    const walk = x - startXRef.current;
+    if (Math.abs(walk) > 4) {
+      dragMovedRef.current = true;
+    }
+    navRef.current.scrollLeft = startScrollLeftRef.current - walk;
+  };
+
+  const handleNavMouseUpOrLeave = () => {
+    isDraggingRef.current = false;
+  };
+
+  const handleNavWheel = (e: React.WheelEvent<HTMLElement>) => {
+    const el = navRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    }
   };
 
   const sendMessageNow = async () => {
@@ -343,7 +383,15 @@ export default function SalonPage() {
           </div>
         </header>
 
-        <nav className="bg-[#f0f2f5] border-b border-gray-300 py-2.5 px-3 shrink-0 overflow-x-auto flex gap-2.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <nav
+          ref={navRef}
+          onMouseDown={handleNavMouseDown}
+          onMouseMove={handleNavMouseMove}
+          onMouseUp={handleNavMouseUpOrLeave}
+          onMouseLeave={handleNavMouseUpOrLeave}
+          onWheel={handleNavWheel}
+          className="bg-[#f0f2f5] border-b border-gray-300 py-2.5 px-3 shrink-0 overflow-x-auto flex gap-2.5 cursor-grab active:cursor-grabbing [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        >
           {visibleSalons.map((salon) => {
             const active = salon.id === currentSalon.id;
             return (
