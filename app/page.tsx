@@ -284,14 +284,14 @@ export default function HomePage() {
   };
 
   return (
-    <main className="min-h-[100dvh] w-full flex justify-center items-center bg-[#dadbd4] p-3 sm:p-6">
-      <div className="w-full max-w-md min-h-[540px] sm:min-h-[680px] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-white overflow-hidden border border-gray-300">
-        <div className="bg-[#0284c7] text-white px-6 py-4 text-center shrink-0">
-          <h1 className="text-xl font-bold">nkeuya-tchat</h1>
+    <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] overflow-hidden select-none">
+      <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-white overflow-hidden border border-gray-300">
+        <div className="bg-[#0284c7] text-white px-4 py-3.5 text-center shrink-0">
+          <h1 className="text-lg font-bold tracking-tight">nkeuya-tchat</h1>
         </div>
 
-        <div className="p-6 space-y-4 overflow-y-auto flex-1 flex flex-col justify-center">
-          <div className="grid grid-cols-2 gap-2 bg-gray-100 p-1 rounded-xl">
+        <div className="flex-1 overflow-y-auto p-6 flex flex-col justify-center space-y-4 select-text">
+          <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => {
@@ -338,7 +338,7 @@ export default function HomePage() {
 
           <form
             onSubmit={mode === 'login' ? handleLogin : handleRegister}
-            className="space-y-3"
+            className="space-y-3.5"
           >
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
