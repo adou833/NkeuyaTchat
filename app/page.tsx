@@ -5,6 +5,15 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '../lib/supabase';
 
 const DEFAULT_SALONS = ['general', 'photos-familiales'];
+const ALL_SALONS = [
+  'general',
+  'photos-familiales',
+  'femmes',
+  'hommes',
+  'filles',
+  'garcons',
+  'petits-fils-et-filles',
+];
 
 type UserRecord = Record<string, unknown>;
 
@@ -82,7 +91,6 @@ export default function HomePage() {
 
       if (error) {
         setErrorMsg(`Erreur de connexion : ${error.message}`);
-        setLoading(false);
         return;
       }
 
@@ -90,43 +98,50 @@ export default function HomePage() {
       const targetLower = cleanName.toLowerCase().replace(/\s+/g, ' ');
 
       const matched = rows.find((row) => {
-        const rowName = readField(row, ['nom_complet', 'full_name'])
+        const rowName = readField(row, ['nom_complet', 'full_name', 'nom', 'name'])
           .toLowerCase()
           .replace(/\s+/g, ' ');
         return rowName === targetLower;
       });
 
       if (!matched) {
-        setErrorMsg('Aucun compte trouvé à ce nom. Veuillez d’abord créer votre compte.');
-        setLoading(false);
+        setErrorMsg("Aucun compte trouvé à ce nom. Veuillez d'abord créer votre compte.");
         return;
       }
 
       const rowStatus = readField(matched, ['statut', 'status']).toLowerCase();
-      if (rowStatus === 'en_attente' || rowStatus === 'pending' || rowStatus === 'en attente') {
-        setErrorMsg('Votre demande d’accès est en attente de validation par l’administrateur.');
-        setLoading(false);
-        return;
-      }
-
       if (rowStatus === 'suspendu' || rowStatus === 'suspended' || rowStatus === 'bloqué') {
-        setErrorMsg('Votre compte est suspendu. Contactez l’administrateur.');
-        setLoading(false);
+        setErrorMsg("Votre compte est suspendu. Contactez l'administrateur.");
         return;
       }
 
-      const storedPassword = readField(matched, ['mot de passe', 'mot_de_passe', 'password']);
+      if (rowStatus === 'en_attente' || rowStatus === 'pending' || rowStatus === 'en attente') {
+        setErrorMsg("Votre demande d'accès est en attente de validation par l'administrateur.");
+        return;
+      }
+
+      const storedPassword = readField(matched, [
+        'mot de passe',
+        'mot_de_passe',
+        'password',
+        'mdp',
+      ]);
       if (storedPassword && storedPassword !== cleanPass) {
         setErrorMsg('Mot de passe incorrect.');
-        setLoading(false);
         return;
       }
 
-      const displayName = readField(matched, ['nom_complet', 'full_name']) || cleanName;
+      const displayName =
+        readField(matched, ['nom_complet', 'full_name', 'nom', 'name']) || cleanName;
+      const isEricAdmin = displayName.toLowerCase().replace(/\s+/g, ' ') === 'eric mabom';
+
       const extraSalons = parseSalonArray(
         matched['salons_autorisés'] ?? matched.allowed_salons ?? matched.salons
       ).filter((id) => !DEFAULT_SALONS.includes(id));
-      const allowedSalons = Array.from(new Set([...DEFAULT_SALONS, ...extraSalons]));
+
+      const allowedSalons = isEricAdmin
+        ? ALL_SALONS
+        : Array.from(new Set([...DEFAULT_SALONS, ...extraSalons]));
 
       if (typeof window !== 'undefined') {
         window.localStorage.setItem('chat_user', displayName);
@@ -162,14 +177,13 @@ export default function HomePage() {
       const { data: existingRows, error: readErr } = await supabase.from('users').select('*');
       if (readErr) {
         setErrorMsg(`Erreur vérification compte : ${readErr.message}`);
-        setLoading(false);
         return;
       }
 
       const list = Array.isArray(existingRows) ? (existingRows as UserRecord[]) : [];
       const targetLower = cleanName.toLowerCase().replace(/\s+/g, ' ');
       const alreadyExists = list.some((row) => {
-        const rowName = readField(row, ['nom_complet', 'full_name'])
+        const rowName = readField(row, ['nom_complet', 'full_name', 'nom', 'name'])
           .toLowerCase()
           .replace(/\s+/g, ' ');
         return rowName === targetLower;
@@ -177,37 +191,80 @@ export default function HomePage() {
 
       if (alreadyExists) {
         setErrorMsg('Un compte existe déjà avec ce nom.');
-        setLoading(false);
         return;
       }
 
-      const payload: Record<string, unknown> = {
-        nom_complet: cleanName,
-        téléphone: cleanPhone || null,
-        'mot de passe': cleanPass,
-        statut: 'en_attente',
-        salons_autorisés: [],
-      };
+      const sampleRow = list[0];
+      const detectedPassCol = sampleRow
+        ? readField(sampleRow, ['mot de passe', 'mot_de_passe', 'password', 'mdp']) !== '' ||
+          Object.keys(sampleRow).some((k) =>
+            ['mot de passe', 'mot_de_passe', 'password', 'mdp'].includes(k.toLowerCase().trim())
+          )
+          ? Object.keys(sampleRow).find((k) =>
+              ['mot de passe', 'mot_de_passe', 'password', 'mdp'].includes(k.toLowerCase().trim())
+            )
+          : undefined
+        : undefined;
 
-      let { error: insertErr } = await supabase.from('users').insert([payload]);
+      const passCandidates = Array.from(
+        new Set([
+          ...(detectedPassCol ? [detectedPassCol] : []),
+          'mot de passe',
+          'mot_de_passe',
+          'password',
+        ])
+      );
 
-      if (
-        insertErr &&
-        (insertErr.message.includes('schema cache') || insertErr.message.includes('column'))
-      ) {
-        const fallbackPayload: Record<string, unknown> = {
+      let insertErr: { message: string } | null = null;
+      let inserted = false;
+
+      for (const passCol of passCandidates) {
+        const payload: Record<string, unknown> = {
           nom_complet: cleanName,
-          'mot de passe': cleanPass,
+          téléphone: cleanPhone || null,
+          [passCol]: cleanPass,
           statut: 'en_attente',
           salons_autorisés: [],
         };
-        const retry = await supabase.from('users').insert([fallbackPayload]);
-        insertErr = retry.error;
+
+        const res1 = await supabase.from('users').insert([payload]);
+        if (!res1.error) {
+          inserted = true;
+          insertErr = null;
+          break;
+        }
+        insertErr = res1.error;
+
+        const minimalPayload: Record<string, unknown> = {
+          nom_complet: cleanName,
+          [passCol]: cleanPass,
+          statut: 'en_attente',
+        };
+        const res2 = await supabase.from('users').insert([minimalPayload]);
+        if (!res2.error) {
+          inserted = true;
+          insertErr = null;
+          break;
+        }
+        insertErr = res2.error;
       }
 
-      if (insertErr) {
-        setErrorMsg(`Erreur demande d’accès : ${insertErr.message}`);
-        setLoading(false);
+      if (!inserted) {
+        const withoutPassPayload: Record<string, unknown> = {
+          nom_complet: cleanName,
+          statut: 'en_attente',
+        };
+        const res3 = await supabase.from('users').insert([withoutPassPayload]);
+        if (!res3.error) {
+          inserted = true;
+          insertErr = null;
+        } else {
+          insertErr = res3.error;
+        }
+      }
+
+      if (!inserted || insertErr) {
+        setErrorMsg(`Erreur demande d'accès : ${insertErr?.message ?? 'Insertion impossible'}`);
         return;
       }
 
@@ -216,7 +273,7 @@ export default function HomePage() {
       setPassword('');
       setMode('login');
       setNotice(
-        'Demande d’accès envoyée. Vous pourrez vous connecter dès validation par l’administrateur.'
+        "Demande d'accès envoyée. Vous pourrez vous connecter dès validation par l'administrateur."
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erreur inconnue';
@@ -227,14 +284,13 @@ export default function HomePage() {
   };
 
   return (
-    <main className="min-h-screen w-full flex items-center justify-center bg-[#dadbd4] p-4">
-      <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden">
-        <div className="bg-[#0284c7] text-white px-6 py-5 text-center">
+    <main className="min-h-[100dvh] w-full flex justify-center items-center bg-[#dadbd4] p-3 sm:p-6">
+      <div className="w-full max-w-md min-h-[540px] sm:min-h-[680px] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-white overflow-hidden border border-gray-300">
+        <div className="bg-[#0284c7] text-white px-6 py-4 text-center shrink-0">
           <h1 className="text-xl font-bold">nkeuya-tchat</h1>
-          <p className="text-xs text-sky-100 mt-1">Espace familial privé</p>
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="p-6 space-y-4 overflow-y-auto flex-1 flex flex-col justify-center">
           <div className="grid grid-cols-2 gap-2 bg-gray-100 p-1 rounded-xl">
             <button
               type="button"
@@ -264,7 +320,7 @@ export default function HomePage() {
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              Demande d’accès
+              Demande d&apos;accès
             </button>
           </div>
 
@@ -334,7 +390,7 @@ export default function HomePage() {
                 ? 'Traitement...'
                 : mode === 'login'
                 ? 'Se connecter'
-                : 'Envoyer la demande d’accès'}
+                : "Envoyer la demande d'accès"}
             </button>
           </form>
         </div>
