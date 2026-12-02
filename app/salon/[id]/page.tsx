@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '../../../lib/supabase';
+import { supabase } from '../../lib/ts/supabase';
 import { ArrowLeft, Send, LogOut, ShieldCheck } from 'lucide-react';
 
 const SALONS = [
@@ -28,7 +28,7 @@ const SENDER_CANDIDATES = [
   'nom_complet',
   'full_name',
 ];
-const DATE_CANDIDATES = ['créer_à', 'cree_a', 'créé_à', 'created_at', 'date'];
+const DATE_CANDIDATES = ['created_at', 'créer_à', 'cree_a', 'créé_à', 'date'];
 
 function pickField(row: GenericRow | null, candidates: string[]): string | null {
   if (!row) return null;
@@ -44,6 +44,17 @@ function pickField(row: GenericRow | null, candidates: string[]): string | null 
     if (found) return found;
   }
   return null;
+}
+
+function formatMessageTime(rawDate: unknown): string {
+  if (rawDate === undefined || rawDate === null || String(rawDate).trim() === '') {
+    return '';
+  }
+  const d = new Date(String(rawDate));
+  if (Number.isNaN(d.getTime())) {
+    return '';
+  }
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function getSalonIdFromLocation(): string {
@@ -80,7 +91,7 @@ export default function SalonPage() {
   const [rows, setRows] = useState<GenericRow[]>([]);
   const [textCol, setTextCol] = useState<string>('contenu');
   const [senderCol, setSenderCol] = useState<string>('expediteur');
-  const [dateCol, setDateCol] = useState<string | null>(null);
+  const [dateCol, setDateCol] = useState<string | null>('created_at');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -139,17 +150,18 @@ export default function SalonPage() {
     if (sample) {
       const detectedText = pickField(sample, TEXT_CANDIDATES);
       const detectedSender = pickField(sample, SENDER_CANDIDATES);
-      const detectedDate = pickField(sample, DATE_CANDIDATES);
+      const detectedDate =
+        'created_at' in sample ? 'created_at' : pickField(sample, DATE_CANDIDATES);
       if (detectedText) setTextCol(detectedText);
       if (detectedSender) setSenderCol(detectedSender);
       if (detectedDate) setDateCol(detectedDate);
       return {
         textKey: detectedText ?? textCol,
         senderKey: detectedSender ?? senderCol,
-        dateKey: detectedDate,
+        dateKey: detectedDate ?? 'created_at',
       };
     }
-    return { textKey: textCol, senderKey: senderCol, dateKey: dateCol };
+    return { textKey: textCol, senderKey: senderCol, dateKey: dateCol ?? 'created_at' };
   }, [textCol, senderCol, dateCol]);
 
   const loadMessages = useCallback(
@@ -169,11 +181,12 @@ export default function SalonPage() {
 
       if (Array.isArray(data)) {
         const list = data as GenericRow[];
-        let activeDateKey = dateCol;
+        let activeDateKey = dateCol ?? 'created_at';
         if (list.length > 0) {
           const foundText = pickField(list[0], TEXT_CANDIDATES);
           const foundSender = pickField(list[0], SENDER_CANDIDATES);
-          const foundDate = pickField(list[0], DATE_CANDIDATES);
+          const foundDate =
+            'created_at' in list[0] ? 'created_at' : pickField(list[0], DATE_CANDIDATES);
           if (foundText) setTextCol(foundText);
           if (foundSender) setSenderCol(foundSender);
           if (foundDate) {
@@ -183,9 +196,10 @@ export default function SalonPage() {
         }
 
         const sorted = [...list].sort((a, b) => {
-          if (!activeDateKey) return 0;
-          const da = a[activeDateKey] ? new Date(String(a[activeDateKey])).getTime() : 0;
-          const db = b[activeDateKey] ? new Date(String(b[activeDateKey])).getTime() : 0;
+          const rawA = a[activeDateKey] ?? a.created_at;
+          const rawB = b[activeDateKey] ?? b.created_at;
+          const da = rawA ? new Date(String(rawA)).getTime() : 0;
+          const db = rawB ? new Date(String(rawB)).getTime() : 0;
           return da - db;
         });
 
@@ -477,6 +491,8 @@ export default function SalonPage() {
             const rowKey = typeof row.id === 'string' && row.id ? row.id : String(idx);
             const authorVal = row[senderCol];
             const bodyVal = row[textCol];
+            const rawDate = row.created_at ?? (dateCol ? row[dateCol] : null);
+            const timeLabel = formatMessageTime(rawDate);
             const authorLabel =
               typeof authorVal === 'string' && authorVal.trim() ? authorVal : 'Membre';
             const bodyLabel = typeof bodyVal === 'string' ? bodyVal : '';
@@ -486,7 +502,14 @@ export default function SalonPage() {
                 key={rowKey}
                 className="bg-white rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs"
               >
-                <p className="font-bold text-[#0284c7]">{authorLabel}</p>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="font-bold text-[#0284c7]">{authorLabel}</p>
+                  {timeLabel && (
+                    <span className="text-[10px] text-gray-500 shrink-0">
+                      {timeLabel}
+                    </span>
+                  )}
+                </div>
                 <p className="text-gray-800 mt-0.5 whitespace-pre-wrap break-words">
                   {bodyLabel}
                 </p>
