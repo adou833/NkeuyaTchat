@@ -468,7 +468,7 @@ export default function SalonPage() {
             return (
               <div
                 key={rowKey}
-                className="bg-white rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs"
+                className="bg-white rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs transition-opacity duration-150"
               >
                 <p className="font-bold text-[#0284c7]">{authorLabel}</p>
                 <p className="text-gray-800 mt-0.5 whitespace-pre-wrap break-words">
