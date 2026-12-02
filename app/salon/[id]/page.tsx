@@ -244,7 +244,9 @@ export default function SalonPage() {
     forceBottomOnSalonChangeRef.current = true;
     shouldStickToBottomRef.current = true;
     setSalonId(targetId);
-    router.push(`/salon/${targetId}`, { scroll: false });
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/salon/${targetId}`);
+    }
   };
 
   const handleNavMouseDown = (e: React.MouseEvent<HTMLElement>) => {
