@@ -123,6 +123,7 @@ export default function AdminDashboard() {
   const [messages, setMessages] = useState<GenericRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [salonFilter, setSalonFilter] = useState<string>('all');
+  const [moderationText, setModerationText] = useState<string>('');
   const [memberSearch, setMemberSearch] = useState<string>('');
   const [passwordInputs, setPasswordInputs] = useState<Record<string, string>>({});
 
@@ -182,6 +183,46 @@ export default function AdminDashboard() {
       void fetchAllUsers();
     }
   }, [authorized, fetchAllMessages, fetchAllUsers]);
+
+  const handleSendModerationMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = moderationText.trim();
+    if (!clean || loading) return;
+
+    const targetSalon = salonFilter === 'all' ? 'general' : salonFilter;
+    setLoading(true);
+    setStatusNotice('');
+
+    const sample = messages.length > 0 ? messages[0] : null;
+    const senderCol = pickField(sample, SENDER_CANDIDATES) || 'expediteur';
+    const textCol = pickField(sample, TEXT_CANDIDATES) || 'contenu';
+
+    const { data, error } = await supabase
+      .from('messages')
+      .insert([
+        {
+          salon: targetSalon,
+          [senderCol]: 'Eric MABOM',
+          [textCol]: clean,
+        },
+      ])
+      .select('*');
+
+    setLoading(false);
+
+    if (error) {
+      setStatusNotice(`Erreur envoi message : ${error.message}`);
+      return;
+    }
+
+    setModerationText('');
+    if (Array.isArray(data) && data.length > 0) {
+      setMessages((prev) => [...(data as GenericRow[]), ...prev]);
+    } else {
+      await fetchAllMessages();
+    }
+    setStatusNotice(`Message envoyé dans le salon [${targetSalon}].`);
+  };
 
   const handleDeleteMessage = async (id: string) => {
     if (typeof window !== 'undefined' && !window.confirm('Supprimer ce message ?')) {
@@ -471,6 +512,11 @@ export default function AdminDashboard() {
       })
     : users;
 
+  const selectedSalonLabel =
+    salonFilter === 'all'
+      ? 'Général (par défaut)'
+      : SALONS.find((s) => s.id === salonFilter)?.name ?? salonFilter;
+
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-[#f0f2f5]">
       <aside className="w-full md:w-64 bg-[#0284c7] text-white flex flex-col shadow-lg shrink-0">
@@ -570,6 +616,26 @@ export default function AdminDashboard() {
                 </select>
               </div>
             </div>
+
+            <form
+              onSubmit={handleSendModerationMessage}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl p-3"
+            >
+              <input
+                type="text"
+                value={moderationText}
+                onChange={(e) => setModerationText(e.target.value)}
+                placeholder={`Écrire un message dans ${selectedSalonLabel}...`}
+                className="flex-1 bg-white border border-gray-300 rounded-lg px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+              />
+              <button
+                type="submit"
+                disabled={loading || !moderationText.trim()}
+                className="bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer shrink-0"
+              >
+                Envoyer
+              </button>
+            </form>
 
             <div className="divide-y divide-gray-200 max-h-[65vh] overflow-y-auto">
               {filteredMessages.length === 0 ? (
@@ -853,9 +919,9 @@ export default function AdminDashboard() {
                         <button
                           type="button"
                           onClick={() => void handleSaveMemberSalons(u)}
-                          className="ml-auto bg-[#0284c7] text-white text-[10px] px-2.5 py-1 rounded font-semibold cursor-pointer"
+                          className="px-2.5 py-0.5 rounded bg-[#0284c7] hover:bg-[#0369a1] text-white text-[10px] font-bold cursor-pointer"
                         >
-                          Valider les salons
+                          Enregistrer salons
                         </button>
                       </div>
                     </div>
@@ -867,34 +933,29 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === 'salons' && (
-          <div className="bg-white rounded-xl shadow p-5 space-y-4">
-            <h2 className="text-base font-bold text-gray-800 border-b pb-3">
+          <div className="bg-white rounded-xl shadow p-5 space-y-3">
+            <h2 className="text-base font-bold text-gray-800 border-b pb-2">
               🏛️ Salons de nkeuya-tchat
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {SALONS.map((s) => {
-                const count = messages.filter((m) => String(m.salon || '') === s.id).length;
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {SALONS.map((salon) => {
+                const count = messages.filter(
+                  (m) => String(m.salon || '') === salon.id
+                ).length;
                 return (
                   <div
-                    key={s.id}
-                    className="border border-gray-200 rounded-lg p-4 bg-gray-50 flex flex-col justify-between"
+                    key={salon.id}
+                    className="border border-gray-200 rounded-xl p-3.5 flex items-center justify-between"
                   >
                     <div>
-                      <h3 className="font-bold text-[#0284c7]">
-                        {s.icon} {s.name}
-                      </h3>
-                      <p className="text-xs text-gray-500 mt-1">Slug : {s.id}</p>
-                      <p className="text-xs text-gray-600 mt-1 font-medium">
-                        Messages : {count}
+                      <p className="font-bold text-sm text-gray-800">
+                        {salon.icon} {salon.name}
                       </p>
+                      <p className="text-xs text-gray-500">ID : {salon.id}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/salon/${s.id}`)}
-                      className="mt-4 text-xs font-semibold text-[#0284c7] hover:underline text-left cursor-pointer"
-                    >
-                      Ouvrir le salon →
-                    </button>
+                    <span className="text-xs font-bold bg-sky-50 text-[#0284c7] px-2.5 py-1 rounded-full">
+                      {count} msg
+                    </span>
                   </div>
                 );
               })}
@@ -903,30 +964,28 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === 'settings' && (
-          <div className="bg-white rounded-xl shadow p-5 space-y-4">
-            <h2 className="text-base font-bold text-gray-800 border-b pb-3">
-              📢 Annonce globale dans tous les salons
+          <form
+            onSubmit={handleSendBroadcast}
+            className="bg-white rounded-xl shadow p-5 space-y-3"
+          >
+            <h2 className="text-base font-bold text-gray-800 border-b pb-2">
+              📢 Diffuser une annonce globale
             </h2>
-            <form
-              onSubmit={handleSendBroadcast}
-              className="space-y-3 bg-gray-50 p-4 rounded-lg border border-gray-200"
+            <textarea
+              rows={4}
+              value={announcement}
+              onChange={(e) => setAnnouncement(e.target.value)}
+              placeholder="Écrire une annonce à publier dans tous les salons..."
+              className="w-full border border-gray-300 rounded-lg p-3 text-sm focus:outline-none focus:border-[#0284c7]"
+            />
+            <button
+              type="submit"
+              disabled={loading || !announcement.trim()}
+              className="bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer"
             >
-              <textarea
-                value={announcement}
-                onChange={(e) => setAnnouncement(e.target.value)}
-                placeholder="Écrire l'annonce à diffuser dans les 7 salons..."
-                rows={3}
-                className="w-full p-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-[#0284c7]"
-              />
-              <button
-                type="submit"
-                disabled={loading || !announcement.trim()}
-                className="bg-[#0284c7] hover:bg-[#0369a1] text-white px-4 py-2 rounded-lg text-xs font-bold transition disabled:opacity-50 cursor-pointer"
-              >
-                {loading ? 'Diffusion...' : 'Diffuser dans tous les salons'}
-              </button>
-            </form>
-          </div>
+              {loading ? 'Diffusion...' : 'Diffuser dans tous les salons'}
+            </button>
+          </form>
         )}
       </main>
     </div>
