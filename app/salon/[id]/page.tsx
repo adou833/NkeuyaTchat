@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -82,16 +82,28 @@ function checkIsAdmin(rawUser: string | null | undefined): boolean {
   return candidate.toLowerCase().replace(/\s+/g, ' ') === 'eric mabom';
 }
 
-function extractMediaUrl(body: string): string | null {
-  const match = body.match(/https?:\/\/\S+/i);
-  return match ? match[0] : null;
-}
+function parseMessageBody(rawBody: string): { displayText: string; mediaUrl: string | null } {
+  const urlMatch = rawBody.match(/https?:\/\/[^\s)]+/i);
+  const mediaUrl = urlMatch ? urlMatch[0] : null;
 
-function stripMediaLine(body: string): string {
-  return body
-    .replace(/(?:^|\n)📎[^\n]*https?:\/\/\S+/gi, '')
-    .replace(/https?:\/\/\S+/gi, '')
-    .trim();
+  if (!mediaUrl) {
+    return { displayText: rawBody.trim(), mediaUrl: null };
+  }
+
+  const filteredLines = rawBody
+    .split(/\r?\n/)
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return false;
+      if (trimmed.includes(mediaUrl)) return false;
+      if (/^https?:\/\/\S+$/i.test(trimmed)) return false;
+      return true;
+    });
+
+  return {
+    displayText: filteredLines.join('\n').trim(),
+    mediaUrl,
+  };
 }
 
 function isImageUrl(url: string): boolean {
@@ -277,7 +289,60 @@ export default function SalonPage() {
     shouldStickToBottomRef.current = true;
     setSalonId(targetId);
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', `/salon/${targetId}`); } };  const handleNavMouseDown = (e: React.MouseEvent<HTMLElement>) => { const el = navRef.current; if (!el) return; isDraggingRef.current = true; dragMovedRef.current = false; startXRef.current = e.pageX - el.offsetLeft; startScrollLeftRef.current = el.scrollLeft; };  const handleNavMouseMove = (e: React.MouseEvent<HTMLElement>) => { if (!isDraggingRef.current \vert{}\vert{} !navRef.current) return; const x = e.pageX - navRef.current.offsetLeft; const walk = x - startXRef.current; if (Math.abs(walk) > 4) { dragMovedRef.current = true; } navRef.current.scrollLeft = startScrollLeftRef.current - walk; };  const handleNavMouseUpOrLeave = () => { isDraggingRef.current = false; };  const handleNavWheel = (e: React.WheelEvent<HTMLElement>) => { const el = navRef.current; if (!el) return; if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; } };  const sendMessageNow = async () => { const clean = text.trim(); if ((!clean && !selectedFile) \vert{}\vert{} sending) return;  const targetSalonId = currentSalon.id; setSending(true); setErrorMsg('');  try { const sender = currentUser \vert{}\vert{} (typeof window !== 'undefined' && window.localStorage.getItem('chat_user')) \vert{}\vert{} 'Eric MABOM';  let finalContent = clean;  if (selectedFile) { const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_'); const filePath = `${targetSalonId}/${Date.now()}-${safeName}`;
+      window.history.pushState(null, '', `/salon/${targetId}`);
+    }
+  };
+
+  const handleNavMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+    const el = navRef.current;
+    if (!el) return;
+    isDraggingRef.current = true;
+    dragMovedRef.current = false;
+    startXRef.current = e.pageX - el.offsetLeft;
+    startScrollLeftRef.current = el.scrollLeft;
+  };
+
+  const handleNavMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    if (!isDraggingRef.current || !navRef.current) return;
+    const x = e.pageX - navRef.current.offsetLeft;
+    const walk = x - startXRef.current;
+    if (Math.abs(walk) > 4) {
+      dragMovedRef.current = true;
+    }
+    navRef.current.scrollLeft = startScrollLeftRef.current - walk;
+  };
+
+  const handleNavMouseUpOrLeave = () => {
+    isDraggingRef.current = false;
+  };
+
+  const handleNavWheel = (e: React.WheelEvent<HTMLElement>) => {
+    const el = navRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    }
+  };
+
+  const sendMessageNow = async () => {
+    const clean = text.trim();
+    if ((!clean && !selectedFile) || sending) return;
+
+    const targetSalonId = currentSalon.id;
+    setSending(true);
+    setErrorMsg('');
+
+    try {
+      const sender =
+        currentUser ||
+        (typeof window !== 'undefined' && window.localStorage.getItem('chat_user')) ||
+        'Eric MABOM';
+
+      let finalContent = clean;
+
+      if (selectedFile) {
+        const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const filePath = `${targetSalonId}/${Date.now()}-${safeName}`;
 
         const { error: uploadErr } = await supabase.storage
           .from('chat_media')
@@ -287,9 +352,20 @@ export default function SalonPage() {
           });
 
         if (uploadErr) {
-          setErrorMsg(`Erreur envoi fichier : ${uploadErr.message}`); return; }  const { data: publicUrlData } = supabase.storage .from('chat_media') .getPublicUrl(filePath);  const fileUrl = publicUrlData?.publicUrl \vert{}\vert{} ''; const fileLine = fileUrl ? `📎 ${selectedFile.name} : ${fileUrl}` : `📎 ${selectedFile.name}`;
+          setErrorMsg(`Erreur envoi fichier : ${uploadErr.message}`);
+          return;
+        }
 
-        finalContent = clean ? `${clean}\n${fileLine}` : fileLine;
+        const { data: publicUrlData } = supabase.storage
+          .from('chat_media')
+          .getPublicUrl(filePath);
+
+        const fileUrl = publicUrlData?.publicUrl || '';
+        if (fileUrl) {
+          finalContent = clean ? `${clean}\n${fileUrl}` : fileUrl;
+        } else if (!clean) {
+          finalContent = selectedFile.name;
+        }
       }
 
       const detected = await detectColumnsFromSample();
@@ -349,7 +425,27 @@ export default function SalonPage() {
       if (matchedTextCol) setTextCol(matchedTextCol);
 
       if (lastErrorMsg) {
-        setErrorMsg(`Erreur : ${lastErrorMsg}`); return; }  setText(''); setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; shouldStickToBottomRef.current = true;  if (insertedRow) { setRows((prev) => { const next = [...prev, insertedRow as GenericRow]; messagesBySalonRef.current[targetSalonId] = next; return next; }); } else { await loadMessages(targetSalonId); } } catch (err: unknown) { const msg = err instanceof Error ? err.message : 'Erreur inconnue'; setErrorMsg(`Erreur : ${msg}`);
+        setErrorMsg(`Erreur : ${lastErrorMsg}`);
+        return;
+      }
+
+      setText('');
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      shouldStickToBottomRef.current = true;
+
+      if (insertedRow) {
+        setRows((prev) => {
+          const next = [...prev, insertedRow as GenericRow];
+          messagesBySalonRef.current[targetSalonId] = next;
+          return next;
+        });
+      } else {
+        await loadMessages(targetSalonId);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erreur inconnue';
+      setErrorMsg(`Erreur : ${msg}`);
     } finally {
       setSending(false);
     }
@@ -462,8 +558,7 @@ export default function SalonPage() {
             const authorLabel =
               typeof authorVal === 'string' && authorVal.trim() ? authorVal : 'Membre';
             const bodyLabel = typeof bodyVal === 'string' ? bodyVal : '';
-            const mediaUrl = extractMediaUrl(bodyLabel);
-            const cleanText = mediaUrl ? stripMediaLine(bodyLabel) : bodyLabel;
+            const { displayText, mediaUrl } = parseMessageBody(bodyLabel);
             const showImage = mediaUrl ? isImageUrl(mediaUrl) : false;
 
             return (
@@ -479,13 +574,13 @@ export default function SalonPage() {
                     </span>
                   )}
                 </div>
-                {cleanText && (
+                {displayText && (
                   <p className="text-gray-800 mt-0.5 whitespace-pre-wrap break-words">
-                    {cleanText}
+                    {displayText}
                   </p>
                 )}
                 {mediaUrl && (
-                  <div className={cleanText ? 'mt-2' : 'mt-1'}>
+                  <div className={displayText ? 'mt-2' : 'mt-1'}>
                     {showImage ? (
                       <a
                         href={mediaUrl}
