@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '../../../lib/ts/supabase';
+import { supabase } from '@/lib/supabase';
 import { ArrowLeft, Send, LogOut, ShieldCheck } from 'lucide-react';
 
 const SALONS = [
