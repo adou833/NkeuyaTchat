@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { ArrowLeft, Send, LogOut, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Send, LogOut, ShieldCheck, Paperclip, X } from 'lucide-react';
 
 const SALONS = [
   { id: 'general', name: 'Général', icon: '💬' },
@@ -82,6 +82,15 @@ function checkIsAdmin(rawUser: string | null | undefined): boolean {
   return candidate.toLowerCase().replace(/\s+/g, ' ') === 'eric mabom';
 }
 
+function extractMediaUrl(body: string): string | null {
+  const match = body.match(/https?:\/\/\S+/i);
+  return match ? match[0] : null;
+}
+
+function isImageUrl(url: string): boolean {
+  return /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i.test(url);
+}
+
 export default function SalonPage() {
   const router = useRouter();
 
@@ -94,8 +103,10 @@ export default function SalonPage() {
   const [dateCol, setDateCol] = useState<string | null>('created_at');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const shouldStickToBottomRef = useRef<boolean>(true);
   const forceBottomOnSalonChangeRef = useRef<boolean>(true);
@@ -296,7 +307,7 @@ export default function SalonPage() {
 
   const sendMessageNow = async () => {
     const clean = text.trim();
-    if (!clean || sending) return;
+    if ((!clean && !selectedFile) || sending) return;
 
     const targetSalonId = currentSalon.id;
     setSending(true);
@@ -307,6 +318,36 @@ export default function SalonPage() {
         currentUser ||
         (typeof window !== 'undefined' && window.localStorage.getItem('chat_user')) ||
         'Eric MABOM';
+
+      let finalContent = clean;
+
+      if (selectedFile) {
+        const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const filePath = `${targetSalonId}/${Date.now()}-${safeName}`;
+
+        const { error: uploadErr } = await supabase.storage
+          .from('chat_media')
+          .upload(filePath, selectedFile, {
+            cacheControl: '3600',
+            upsert: false,
+          });
+
+        if (uploadErr) {
+          setErrorMsg(`Erreur envoi fichier : ${uploadErr.message}`);
+          return;
+        }
+
+        const { data: publicUrlData } = supabase.storage
+          .from('chat_media')
+          .getPublicUrl(filePath);
+
+        const fileUrl = publicUrlData?.publicUrl || '';
+        const fileLine = fileUrl
+          ? `📎 ${selectedFile.name} : ${fileUrl}`
+          : `📎 ${selectedFile.name}`;
+
+        finalContent = clean ? `${clean}\n${fileLine}` : fileLine;
+      }
 
       const detected = await detectColumnsFromSample();
       const candidateTextCols = Array.from(
@@ -326,7 +367,7 @@ export default function SalonPage() {
           const payload: GenericRow = {
             salon: targetSalonId,
             [sCol]: sender,
-            [tCol]: clean,
+            [tCol]: finalContent,
           };
 
           const { data, error } = await supabase
@@ -370,6 +411,8 @@ export default function SalonPage() {
       }
 
       setText('');
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       shouldStickToBottomRef.current = true;
 
       if (insertedRow) {
@@ -496,6 +539,8 @@ export default function SalonPage() {
             const authorLabel =
               typeof authorVal === 'string' && authorVal.trim() ? authorVal : 'Membre';
             const bodyLabel = typeof bodyVal === 'string' ? bodyVal : '';
+            const mediaUrl = extractMediaUrl(bodyLabel);
+            const showImage = mediaUrl ? isImageUrl(mediaUrl) : false;
 
             return (
               <div
@@ -513,15 +558,78 @@ export default function SalonPage() {
                 <p className="text-gray-800 mt-0.5 whitespace-pre-wrap break-words">
                   {bodyLabel}
                 </p>
+                {mediaUrl && (
+                  <div className="mt-2">
+                    {showImage ? (
+                      <a
+                        href={mediaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block"
+                      >
+                        <img
+                          src={mediaUrl}
+                          alt="Fichier partagé"
+                          className="max-h-48 rounded-lg border border-gray-200 object-cover"
+                        />
+                      </a>
+                    ) : (
+                      <a
+                        href={mediaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block text-[#0284c7] underline font-medium break-all"
+                      >
+                        Ouvrir le fichier
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
 
+        {selectedFile && (
+          <div className="bg-[#f8fafc] border-t border-gray-300 px-3 py-2 flex items-center justify-between gap-2 text-xs text-gray-800 shrink-0">
+            <span className="truncate font-medium">📎 {selectedFile.name}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedFile(null);
+                if (fileInputRef.current) fileInputRef.current.value = '';
+              }}
+              className="p-1 rounded-full hover:bg-gray-200 text-gray-600 cursor-pointer shrink-0"
+              title="Retirer le fichier"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <form
           onSubmit={handleSend}
-          className="bg-[#f0f2f5] border-t border-gray-300 p-3 flex items-center gap-2 shrink-0"
+          className="bg-[#f0f2f5] border-t border-gray-300 p-2.5 flex items-center gap-1.5 shrink-0"
         >
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0] ?? null;
+              setSelectedFile(f);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={sending}
+            className="bg-sky-50 hover:bg-sky-100 text-[#0284c7] border border-[#0284c7] px-2.5 py-2 rounded-full cursor-pointer shrink-0 flex items-center gap-1 text-xs font-semibold"
+            title="Joindre un fichier"
+          >
+            <Paperclip className="w-4 h-4 shrink-0" />
+            <span>Fichier</span>
+          </button>
           <input
             type="text"
             value={text}
@@ -533,7 +641,7 @@ export default function SalonPage() {
               }
             }}
             placeholder={`Écrire dans ${currentSalon.name}...`}
-            className="flex-1 bg-white border border-gray-300 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
+            className="min-w-0 flex-1 bg-white border border-gray-300 rounded-full px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
           />
           <button
             type="button"
