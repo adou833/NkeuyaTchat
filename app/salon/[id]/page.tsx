@@ -216,13 +216,8 @@ export default function SalonPage() {
 
     if (forceBottomOnSalonChangeRef.current) {
       el.scrollTop = el.scrollHeight;
-      const frame = window.requestAnimationFrame(() => {
-        if (messagesContainerRef.current) {
-          messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-        }
-        forceBottomOnSalonChangeRef.current = false;
-      });
-      return () => window.cancelAnimationFrame(frame);
+      forceBottomOnSalonChangeRef.current = false;
+      return;
     }
 
     if (shouldStickToBottomRef.current) {
