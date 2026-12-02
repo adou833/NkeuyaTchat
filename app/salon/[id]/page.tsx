@@ -89,6 +89,7 @@ export default function SalonPage() {
   const shouldStickToBottomRef = useRef<boolean>(true);
   const forceBottomOnSalonChangeRef = useRef<boolean>(true);
   const activeSalonRequestRef = useRef<string>('');
+  const messagesBySalonRef = useRef<Record<string, GenericRow[]>>({});
   const navRef = useRef<HTMLElement | null>(null);
   const isDraggingRef = useRef(false);
   const dragMovedRef = useRef(false);
@@ -188,6 +189,7 @@ export default function SalonPage() {
           return da - db;
         });
 
+        messagesBySalonRef.current[targetSalonId] = sorted;
         forceBottomOnSalonChangeRef.current = true;
         shouldStickToBottomRef.current = true;
         setRows(sorted);
@@ -200,6 +202,14 @@ export default function SalonPage() {
     setErrorMsg('');
     forceBottomOnSalonChangeRef.current = true;
     shouldStickToBottomRef.current = true;
+
+    const cachedRows = messagesBySalonRef.current[currentSalon.id];
+    if (cachedRows) {
+      setRows(cachedRows);
+    } else {
+      setRows([]);
+    }
+
     void loadMessages(currentSalon.id);
   }, [currentSalon.id, loadMessages]);
 
@@ -347,7 +357,11 @@ export default function SalonPage() {
       shouldStickToBottomRef.current = true;
 
       if (insertedRow) {
-        setRows((prev) => [...prev, insertedRow as GenericRow]);
+        setRows((prev) => {
+          const next = [...prev, insertedRow as GenericRow];
+          messagesBySalonRef.current[targetSalonId] = next;
+          return next;
+        });
       } else {
         await loadMessages(targetSalonId);
       }
