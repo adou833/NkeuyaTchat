@@ -85,7 +85,9 @@ export default function SalonPage() {
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const shouldStickToBottomRef = useRef<boolean>(true);
   const navRef = useRef<HTMLElement | null>(null);
   const isDraggingRef = useRef(false);
   const dragMovedRef = useRef(false);
@@ -189,11 +191,21 @@ export default function SalonPage() {
 
   useEffect(() => {
     setErrorMsg('');
+    shouldStickToBottomRef.current = true;
     void loadMessages(currentSalon.id);
   }, [currentSalon.id, loadMessages]);
 
+  const handleMessagesScroll = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldStickToBottomRef.current = distanceFromBottom <= 80;
+  };
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+    if (shouldStickToBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+    }
   }, [rows.length, currentSalon.id]);
 
   const handleOpenSalon = (targetId: string) => {
@@ -312,6 +324,7 @@ export default function SalonPage() {
       }
 
       setText('');
+      shouldStickToBottomRef.current = true;
 
       if (insertedRow) {
         setRows((prev) => [...prev, insertedRow as GenericRow]);
@@ -414,7 +427,11 @@ export default function SalonPage() {
           })}
         </nav>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5 select-text">
+        <div
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-2.5 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        >
           {errorMsg && (
             <div className="bg-red-50 text-red-700 text-xs p-2.5 rounded-xl border border-red-200 font-medium">
               {errorMsg}
