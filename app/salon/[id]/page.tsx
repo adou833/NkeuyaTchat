@@ -78,7 +78,6 @@ export default function SalonPage() {
   const [currentUser, setCurrentUser] = useState<string>('');
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [rows, setRows] = useState<GenericRow[]>([]);
-  const [salonReady, setSalonReady] = useState<boolean>(false);
   const [textCol, setTextCol] = useState<string>('contenu');
   const [senderCol, setSenderCol] = useState<string>('expediteur');
   const [dateCol, setDateCol] = useState<string | null>(null);
@@ -87,9 +86,9 @@ export default function SalonPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
   const shouldStickToBottomRef = useRef<boolean>(true);
-  const pendingSalonJumpRef = useRef<boolean>(true);
+  const forceBottomOnSalonChangeRef = useRef<boolean>(true);
+  const activeSalonRequestRef = useRef<string>('');
   const navRef = useRef<HTMLElement | null>(null);
   const isDraggingRef = useRef(false);
   const dragMovedRef = useRef(false);
@@ -154,14 +153,16 @@ export default function SalonPage() {
 
   const loadMessages = useCallback(
     async (targetSalonId: string) => {
+      activeSalonRequestRef.current = targetSalonId;
       const { data, error } = await supabase
         .from('messages')
         .select('*')
         .eq('salon', targetSalonId);
 
+      if (activeSalonRequestRef.current !== targetSalonId) return;
+
       if (error) {
         setErrorMsg(`Lecture impossible : ${error.message}`);
-        setSalonReady(true);
         return;
       }
 
@@ -186,10 +187,10 @@ export default function SalonPage() {
           const db = b[activeDateKey] ? new Date(String(b[activeDateKey])).getTime() : 0;
           return da - db;
         });
+
+        forceBottomOnSalonChangeRef.current = true;
+        shouldStickToBottomRef.current = true;
         setRows(sorted);
-        setSalonReady(true);
-      } else {
-        setSalonReady(true);
       }
     },
     [dateCol]
@@ -197,33 +198,37 @@ export default function SalonPage() {
 
   useEffect(() => {
     setErrorMsg('');
-    setSalonReady(false);
+    forceBottomOnSalonChangeRef.current = true;
     shouldStickToBottomRef.current = true;
-    pendingSalonJumpRef.current = true;
     void loadMessages(currentSalon.id);
   }, [currentSalon.id, loadMessages]);
 
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current;
-    if (!el || pendingSalonJumpRef.current) return;
+    if (!el || forceBottomOnSalonChangeRef.current) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     shouldStickToBottomRef.current = distanceFromBottom <= 80;
   };
 
   useLayoutEffect(() => {
     const el = messagesContainerRef.current;
-    if (!el || !salonReady) return;
+    if (!el) return;
 
-    if (pendingSalonJumpRef.current) {
+    if (forceBottomOnSalonChangeRef.current) {
       el.scrollTop = el.scrollHeight;
-      pendingSalonJumpRef.current = false;
-      return;
+      const frame = window.requestAnimationFrame(() => {
+        if (messagesContainerRef.current) {
+          messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+        }
+        forceBottomOnSalonChangeRef.current = false;
+      });
+      return () => window.cancelAnimationFrame(frame);
     }
 
     if (shouldStickToBottomRef.current) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [rows.length, currentSalon.id, salonReady]);
+  }, [rows, currentSalon.id]);
 
   const handleOpenSalon = (targetId: string) => {
     if (dragMovedRef.current) {
@@ -231,11 +236,10 @@ export default function SalonPage() {
       return;
     }
     if (targetId === salonId) return;
-    setSalonReady(false);
-    pendingSalonJumpRef.current = true;
+    forceBottomOnSalonChangeRef.current = true;
     shouldStickToBottomRef.current = true;
     setSalonId(targetId);
-    router.push(`/salon/${targetId}`);
+    router.push(`/salon/${targetId}`, { scroll: false });
   };
 
   const handleNavMouseDown = (e: React.MouseEvent<HTMLElement>) => {
@@ -451,9 +455,7 @@ export default function SalonPage() {
         <div
           ref={messagesContainerRef}
           onScroll={handleMessagesScroll}
-          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-2.5 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${
-            salonReady ? 'opacity-100' : 'opacity-0'
-          }`}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-2.5 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           {errorMsg && (
             <div className="bg-red-50 text-red-700 text-xs p-2.5 rounded-xl border border-red-200 font-medium">
@@ -480,7 +482,6 @@ export default function SalonPage() {
               </div>
             );
           })}
-          <div ref={bottomRef} />
         </div>
 
         <form
