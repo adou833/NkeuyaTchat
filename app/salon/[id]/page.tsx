@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
 import { ArrowLeft, Send, LogOut, ShieldCheck } from 'lucide-react';
@@ -78,6 +78,7 @@ export default function SalonPage() {
   const [currentUser, setCurrentUser] = useState<string>('');
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [rows, setRows] = useState<GenericRow[]>([]);
+  const [salonReady, setSalonReady] = useState<boolean>(false);
   const [textCol, setTextCol] = useState<string>('contenu');
   const [senderCol, setSenderCol] = useState<string>('expediteur');
   const [dateCol, setDateCol] = useState<string | null>(null);
@@ -88,6 +89,7 @@ export default function SalonPage() {
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const shouldStickToBottomRef = useRef<boolean>(true);
+  const pendingSalonJumpRef = useRef<boolean>(true);
   const navRef = useRef<HTMLElement | null>(null);
   const isDraggingRef = useRef(false);
   const dragMovedRef = useRef(false);
@@ -159,6 +161,7 @@ export default function SalonPage() {
 
       if (error) {
         setErrorMsg(`Lecture impossible : ${error.message}`);
+        setSalonReady(true);
         return;
       }
 
@@ -184,6 +187,9 @@ export default function SalonPage() {
           return da - db;
         });
         setRows(sorted);
+        setSalonReady(true);
+      } else {
+        setSalonReady(true);
       }
     },
     [dateCol]
@@ -191,28 +197,43 @@ export default function SalonPage() {
 
   useEffect(() => {
     setErrorMsg('');
+    setSalonReady(false);
     shouldStickToBottomRef.current = true;
+    pendingSalonJumpRef.current = true;
     void loadMessages(currentSalon.id);
   }, [currentSalon.id, loadMessages]);
 
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current;
-    if (!el) return;
+    if (!el || pendingSalonJumpRef.current) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     shouldStickToBottomRef.current = distanceFromBottom <= 80;
   };
 
-  useEffect(() => {
-    if (shouldStickToBottomRef.current) {
-      bottomRef.current?.scrollIntoView({ behavior: 'auto' });
+  useLayoutEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el || !salonReady) return;
+
+    if (pendingSalonJumpRef.current) {
+      el.scrollTop = el.scrollHeight;
+      pendingSalonJumpRef.current = false;
+      return;
     }
-  }, [rows.length, currentSalon.id]);
+
+    if (shouldStickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [rows.length, currentSalon.id, salonReady]);
 
   const handleOpenSalon = (targetId: string) => {
     if (dragMovedRef.current) {
       dragMovedRef.current = false;
       return;
     }
+    if (targetId === salonId) return;
+    setSalonReady(false);
+    pendingSalonJumpRef.current = true;
+    shouldStickToBottomRef.current = true;
     setSalonId(targetId);
     router.push(`/salon/${targetId}`);
   };
@@ -430,7 +451,9 @@ export default function SalonPage() {
         <div
           ref={messagesContainerRef}
           onScroll={handleMessagesScroll}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-2.5 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-2.5 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${
+            salonReady ? 'opacity-100' : 'opacity-0'
+          }`}
         >
           {errorMsg && (
             <div className="bg-red-50 text-red-700 text-xs p-2.5 rounded-xl border border-red-200 font-medium">
