@@ -15,6 +15,10 @@ const SALONS = [
   { id: 'petits-fils-et-filles', name: 'Petits-fils et filles', icon: '👶🏾' },
 ];
 
+const DEFAULT_SALON_IDS = ['general', 'photos-familiales'];
+const ALL_SALON_IDS = SALONS.map((s) => s.id);
+const ALLOWED_SALONS_STORAGE_KEY = 'nkeuya_allowed_salons';
+
 type GenericRow = Record<string, unknown>;
 
 const TEXT_CANDIDATES = ['contenu', 'message', 'texte', 'content', 'body', 'text'];
@@ -71,19 +75,78 @@ function getSalonIdFromLocation(): string {
   return 'general';
 }
 
-function checkIsAdmin(rawUser: string | null | undefined): boolean {
-  if (!rawUser) return false;
+function extractUserDisplayName(rawUser: string | null | undefined): string {
+  if (!rawUser) return '';
   let candidate = rawUser.trim();
+  if (!candidate) return '';
   if (candidate.startsWith('{')) {
     try {
       const parsed = JSON.parse(candidate) as Record<string, unknown>;
-      const nameVal = parsed.nom_complet ?? parsed.full_name ?? parsed.name ?? parsed.user ?? '';
+      const nameVal =
+        parsed.nom_complet ??
+        parsed.full_name ??
+        parsed.name ??
+        parsed.user ??
+        parsed.nom ??
+        '';
       candidate = String(nameVal).trim();
     } catch {
       // garder candidate tel quel
     }
   }
+  return candidate;
+}
+
+function checkIsAdmin(rawUser: string | null | undefined): boolean {
+  const candidate = extractUserDisplayName(rawUser);
+  if (!candidate) return false;
   return candidate.toLowerCase().replace(/\s+/g, ' ') === 'eric mabom';
+}
+
+function normalizeSalonList(raw: unknown): string[] {
+  let list: string[] = [];
+  if (Array.isArray(raw)) {
+    list = raw.map((item) => String(item).trim()).filter(Boolean);
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed) {
+      if (trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            list = parsed.map((item) => String(item).trim()).filter(Boolean);
+          }
+        } catch {
+          // fallback séparateur virgule
+        }
+      }
+      if (list.length === 0) {
+        list = trimmed
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+    }
+  }
+  const validKnown = list.filter((id) => ALL_SALON_IDS.includes(id));
+  return Array.from(new Set([...DEFAULT_SALON_IDS, ...validKnown]));
+}
+
+function readStoredAllowedSalons(isAdminUser: boolean): string[] {
+  if (isAdminUser) return ALL_SALON_IDS;
+  if (typeof window === 'undefined') return DEFAULT_SALON_IDS;
+  const raw = window.localStorage.getItem(ALLOWED_SALONS_STORAGE_KEY);
+  return normalizeSalonList(raw);
+}
+
+function extractAllowedSalonsFromRow(row: GenericRow, isAdminUser: boolean): string[] {
+  if (isAdminUser) return ALL_SALON_IDS;
+  const rawSalons =
+    row.allowed_salons ??
+    row['salons_autorisés'] ??
+    row['salons_autorises'] ??
+    row.salons;
+  return normalizeSalonList(rawSalons);
 }
 
 function formatAudioClock(seconds: number): string {
@@ -264,7 +327,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
           className="w-8 h-8 rounded-full bg-[#0284c7] hover:bg-sky-700 text-white flex items-center justify-center shrink-0 cursor-pointer transition active:scale-95"
         >
           {isPlaying ? (
-            <span className="text-[10px] font-bold tracking-tighter">❚❚</span>
+            <span className="text-[10px] font-bold tracking-tighter">⏸</span>
           ) : (
             <span className="text-[11px] font-bold ml-0.5">▶</span>
           )}
@@ -358,6 +421,24 @@ export default function SalonPage() {
   const [salonId, setSalonId] = useState<string>(() => getSalonIdFromLocation());
   const [currentUser, setCurrentUser] = useState<string>('');
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [allowedSalons, setAllowedSalons] = useState<string[]>(DEFAULT_SALON_IDS);
+  const [sessionLoaded, setSessionLoaded] = useState<boolean>(false);
+
+  // Écran Connexion / Demande d'accès
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginName, setLoginName] = useState<string>('');
+  const [loginPassword, setLoginPassword] = useState<string>('');
+  const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string>('');
+  const [authNotice, setAuthNotice] = useState<string>('');
+
+  // Champs S'inscrire / Demande d'accès
+  const [regNom, setRegNom] = useState<string>('');
+  const [regPrenom, setRegPrenom] = useState<string>('');
+  const [regPhone, setRegPhone] = useState<string>('');
+  const [regPassword, setRegPassword] = useState<string>('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState<string>('');
+
   const [rows, setRows] = useState<GenericRow[]>([]);
   const [textCol, setTextCol] = useState<string>('contenu');
   const [senderCol, setSenderCol] = useState<string>('expediteur');
@@ -391,6 +472,57 @@ export default function SalonPage() {
     };
   }, [syncSalonFromUrl]);
 
+  const refreshAllowedSalonsForUser = useCallback(
+    async (displayName: string, adminFlag: boolean) => {
+      if (!displayName) {
+        setAllowedSalons(DEFAULT_SALON_IDS);
+        return;
+      }
+      if (adminFlag) {
+        setAllowedSalons(ALL_SALON_IDS);
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(
+            ALLOWED_SALONS_STORAGE_KEY,
+            JSON.stringify(ALL_SALON_IDS)
+          );
+        }
+        return;
+      }
+
+      const cached = readStoredAllowedSalons(false);
+      setAllowedSalons(cached);
+
+      try {
+        const { data } = await supabase.from('users').select('*');
+        if (Array.isArray(data)) {
+          const targetNorm = displayName.toLowerCase().replace(/\s+/g, ' ');
+          const matched = (data as GenericRow[]).find((row) => {
+            const candidate = String(
+              row.full_name ?? row.nom_complet ?? row.name ?? row.nom ?? ''
+            )
+              .trim()
+              .toLowerCase()
+              .replace(/\s+/g, ' ');
+            return candidate === targetNorm;
+          });
+          if (matched) {
+            const freshSalons = extractAllowedSalonsFromRow(matched, false);
+            setAllowedSalons(freshSalons);
+            if (typeof window !== 'undefined') {
+              window.localStorage.setItem(
+                ALLOWED_SALONS_STORAGE_KEY,
+                JSON.stringify(freshSalons)
+              );
+            }
+          }
+        }
+      } catch {
+        // conserver les salons déjà chargés
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     const syncUser = () => {
       if (typeof window === 'undefined') return;
@@ -398,8 +530,18 @@ export default function SalonPage() {
         window.localStorage.getItem('chat_user') ||
         window.localStorage.getItem('nkeuya_user') ||
         '';
-      setCurrentUser(saved);
-      setIsAdmin(checkIsAdmin(saved));
+      const displayName = extractUserDisplayName(saved);
+      const adminFlag = checkIsAdmin(saved);
+
+      setCurrentUser(displayName);
+      setIsAdmin(adminFlag);
+      if (displayName) {
+        setAllowedSalons(readStoredAllowedSalons(adminFlag));
+        void refreshAllowedSalonsForUser(displayName, adminFlag);
+      } else {
+        setAllowedSalons(DEFAULT_SALON_IDS);
+      }
+      setSessionLoaded(true);
     };
 
     syncUser();
@@ -407,14 +549,206 @@ export default function SalonPage() {
     return () => {
       window.removeEventListener('storage', syncUser);
     };
-  }, []);
+  }, [refreshAllowedSalonsForUser]);
 
-  const visibleSalons = SALONS;
+  const visibleSalons = SALONS.filter((s) => allowedSalons.includes(s.id));
 
   const currentSalon =
     visibleSalons.find((s) => s.id === salonId) ??
     visibleSalons[0] ??
     SALONS[0];
+
+  useEffect(() => {
+    if (!currentUser || visibleSalons.length === 0) return;
+    if (!visibleSalons.some((s) => s.id === salonId)) {
+      const fallbackId = visibleSalons[0].id;
+      setSalonId(fallbackId);
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/salon/')) {
+        window.history.replaceState(null, '', `/salon/${fallbackId}`);
+      }
+    }
+  }, [currentUser, salonId, visibleSalons]);
+
+  const handleLoginSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+
+    const cleanName = loginName.trim();
+    const cleanPass = loginPassword;
+
+    if (!cleanName || !cleanPass) {
+      setAuthError('Veuillez saisir votre Nom / Prénom et votre mot de passe.');
+      return;
+    }
+
+    setAuthSubmitting(true);
+    try {
+      const normInput = cleanName.toLowerCase().replace(/\s+/g, ' ');
+      const { data, error } = await supabase.from('users').select('*');
+
+      if (error) {
+        setAuthError(`Connexion impossible : ${error.message}`);
+        return;
+      }
+
+      const list = Array.isArray(data) ? (data as GenericRow[]) : [];
+      const foundUser = list.find((row) => {
+        const fullName = String(
+          row.full_name ?? row.nom_complet ?? row.name ?? ''
+        )
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, ' ');
+        const nomVal = String(row.nom ?? '').trim();
+        const prenomVal = String(row.prenom ?? row['prénom'] ?? '').trim();
+        const combined = `${prenomVal} ${nomVal}`.trim().toLowerCase().replace(/\s+/g, ' ');
+        const combinedRev = `${nomVal} ${prenomVal}`.trim().toLowerCase().replace(/\s+/g, ' ');
+        return (
+          (fullName && fullName === normInput) ||
+          (combined && combined === normInput) ||
+          (combinedRev && combinedRev === normInput)
+        );
+      });
+
+      if (!foundUser) {
+        setAuthError('Compte introuvable. Vérifiez votre Nom / Prénom ou faites une demande d’accès.');
+        return;
+      }
+
+      const storedPass = String(
+        foundUser.password ??
+          foundUser.mot_de_passe ??
+          foundUser['mot de passe'] ??
+          foundUser.mdp ??
+          ''
+      );
+
+      if (storedPass && storedPass !== cleanPass) {
+        setAuthError('Mot de passe incorrect.');
+        return;
+      }
+
+      const rawStatus = String(foundUser.status ?? foundUser.statut ?? 'actif')
+        .trim()
+        .toLowerCase();
+      if (
+        rawStatus === 'en_attente' ||
+        rawStatus === 'pending' ||
+        rawStatus === 'en attente'
+      ) {
+        setAuthError(
+          'Votre demande d’accès est encore en attente de validation par l’administrateur.'
+        );
+        return;
+      }
+
+      const displayName =
+        extractUserDisplayName(
+          String(
+            foundUser.full_name ??
+              foundUser.nom_complet ??
+              foundUser.name ??
+              `${String(foundUser.prenom ?? foundUser['prénom'] ?? '').trim()} ${String(foundUser.nom ?? '').trim()}`
+          )
+        ) || cleanName;
+
+      const adminFlag = checkIsAdmin(displayName);
+      const userSalons = extractAllowedSalonsFromRow(foundUser, adminFlag);
+
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('chat_user', displayName);
+        window.localStorage.setItem('nkeuya_user', displayName);
+        window.localStorage.setItem(
+          ALLOWED_SALONS_STORAGE_KEY,
+          JSON.stringify(userSalons)
+        );
+      }
+
+      setCurrentUser(displayName);
+      setIsAdmin(adminFlag);
+      setAllowedSalons(userSalons);
+      setLoginPassword('');
+      const firstSalon = userSalons[0] || 'general';
+      setSalonId(firstSalon);
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/salon/')) {
+        window.history.replaceState(null, '', `/salon/${firstSalon}`);
+      }
+    } catch (err: unknown) {
+      setAuthError(`Erreur : ${err instanceof Error ? err.message : 'Erreur inconnue'}`);
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+
+    const cleanNom = regNom.trim();
+    const cleanPrenom = regPrenom.trim();
+    const cleanPhone = regPhone.trim();
+    const cleanPass = regPassword;
+    const cleanConfirm = regConfirmPassword;
+
+    if (!cleanNom || !cleanPrenom) {
+      setAuthError('Veuillez renseigner votre Nom et votre Prénom.');
+      return;
+    }
+
+    if (!cleanPhone) {
+      setAuthError('Veuillez renseigner votre numéro de téléphone.');
+      return;
+    }
+
+    if (!cleanPass) {
+      setAuthError('Veuillez créer un mot de passe.');
+      return;
+    }
+
+    if (cleanPass !== cleanConfirm) {
+      setAuthError('La confirmation du mot de passe ne correspond pas.');
+      return;
+    }
+
+    setAuthSubmitting(true);
+    try {
+      const fullName = `${cleanPrenom} ${cleanNom}`.trim();
+      const payload: Record<string, unknown> = {
+        full_name: fullName,
+        nom_complet: fullName,
+        nom: cleanNom,
+        prenom: cleanPrenom,
+        phone: cleanPhone,
+        password: cleanPass,
+        status: 'en_attente',
+        allowed_salons: DEFAULT_SALON_IDS,
+        salons: DEFAULT_SALON_IDS,
+      };
+
+      const { error } = await supabase.from('users').insert([payload]);
+      if (error) {
+        setAuthError(`Envoi de la demande impossible : ${error.message}`);
+        return;
+      }
+
+      setRegNom('');
+      setRegPrenom('');
+      setRegPhone('');
+      setRegPassword('');
+      setRegConfirmPassword('');
+      setAuthMode('login');
+      setLoginName(fullName);
+      setAuthNotice(
+        'Demande d’accès envoyée. Une fois validée par l’administrateur, vous aurez accès aux salons autorisés.'
+      );
+    } catch (err: unknown) {
+      setAuthError(`Erreur : ${err instanceof Error ? err.message : 'Erreur inconnue'}`);
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
 
   const detectColumnsFromSample = useCallback(async () => {
     const { data } = await supabase.from('messages').select('*').limit(1);
@@ -485,6 +819,7 @@ export default function SalonPage() {
   );
 
   useEffect(() => {
+    if (!currentUser) return;
     setErrorMsg('');
     forceBottomOnSalonChangeRef.current = true;
     shouldStickToBottomRef.current = true;
@@ -497,7 +832,7 @@ export default function SalonPage() {
     }
 
     void loadMessages(currentSalon.id);
-  }, [currentSalon.id, loadMessages]);
+  }, [currentUser, currentSalon.id, loadMessages]);
 
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current;
@@ -526,6 +861,7 @@ export default function SalonPage() {
       dragMovedRef.current = false;
       return;
     }
+    if (!allowedSalons.includes(targetId)) return;
     if (targetId === salonId) return;
     forceBottomOnSalonChangeRef.current = true;
     shouldStickToBottomRef.current = true;
@@ -577,7 +913,11 @@ export default function SalonPage() {
     try {
       const sender =
         currentUser ||
-        (typeof window !== 'undefined' && window.localStorage.getItem('chat_user')) ||
+        (typeof window !== 'undefined' &&
+          extractUserDisplayName(
+            window.localStorage.getItem('chat_user') ||
+              window.localStorage.getItem('nkeuya_user')
+          )) ||
         'Eric MABOM';
 
       let finalContent = clean;
@@ -701,9 +1041,207 @@ export default function SalonPage() {
   const handleQuit = () => {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('chat_user');
+      window.localStorage.removeItem('nkeuya_user');
+      window.localStorage.removeItem(ALLOWED_SALONS_STORAGE_KEY);
+      if (window.location.pathname !== '/') {
+        window.history.replaceState(null, '', '/');
+      }
     }
-    router.replace('/');
+    setCurrentUser('');
+    setIsAdmin(false);
+    setAllowedSalons(DEFAULT_SALON_IDS);
+    setRows([]);
+    setAuthError('');
+    setAuthNotice('');
+    setLoginPassword('');
+    setAuthMode('login');
   };
+
+  if (!sessionLoaded) {
+    return (
+      <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] p-4">
+        <div className="bg-white rounded-3xl px-6 py-4 shadow-md text-xs font-semibold text-gray-700 border border-gray-200">
+          Chargement de NkeuyaTchat...
+        </div>
+      </main>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] p-3 sm:p-4 overflow-y-auto">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden my-auto">
+          <div className="bg-[#0284c7] text-white px-5 py-4 text-center">
+            <h1 className="font-bold text-lg">NkeuyaTchat</h1>
+            <p className="text-xs text-sky-100 mt-0.5">
+              Espace familial privé
+            </p>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div className="grid grid-cols-2 gap-2 bg-gray-100 p-1 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError('');
+                  setAuthNotice('');
+                  setAuthMode('login');
+                }}
+                className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  authMode === 'login'
+                    ? 'bg-[#0284c7] text-white shadow-sm'
+                    : 'text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                Connexion
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError('');
+                  setAuthNotice('');
+                  setAuthMode('register');
+                }}
+                className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  authMode === 'register'
+                    ? 'bg-[#0284c7] text-white shadow-sm'
+                    : 'text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                S&apos;inscrire
+              </button>
+            </div>
+
+            {authNotice && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                {authNotice}
+              </div>
+            )}
+
+            {authError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                {authError}
+              </div>
+            )}
+
+            {authMode === 'login' ? (
+              <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Nom / Prénom
+                  </label>
+                  <input
+                    type="text"
+                    value={loginName}
+                    onChange={(e) => setLoginName(e.target.value)}
+                    placeholder="Ex. : Eric MABOM"
+                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Mot de passe
+                  </label>
+                  <input
+                    type="password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Votre mot de passe"
+                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-sm font-bold cursor-pointer transition"
+                >
+                  {authSubmitting ? 'Connexion...' : 'Se connecter'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Nom
+                    </label>
+                    <input
+                      type="text"
+                      value={regNom}
+                      onChange={(e) => setRegNom(e.target.value)}
+                      placeholder="Nom"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Prénom
+                    </label>
+                    <input
+                      type="text"
+                      value={regPrenom}
+                      onChange={(e) => setRegPrenom(e.target.value)}
+                      placeholder="Prénom"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Numéro de téléphone
+                  </label>
+                  <input
+                    type="tel"
+                    value={regPhone}
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    placeholder="Numéro de téléphone"
+                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Création d&apos;un mot de passe
+                  </label>
+                  <input
+                    type="password"
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    placeholder="Créer un mot de passe"
+                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Confirmation
+                  </label>
+                  <input
+                    type="password"
+                    value={regConfirmPassword}
+                    onChange={(e) => setRegConfirmPassword(e.target.value)}
+                    placeholder="Confirmer le mot de passe"
+                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-sm font-bold cursor-pointer transition"
+                >
+                  {authSubmitting ? 'Envoi...' : "Demande d'accès"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] overflow-hidden select-none">
@@ -712,7 +1250,7 @@ export default function SalonPage() {
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={() => router.replace('/')}
+              onClick={() => handleOpenSalon(visibleSalons[0]?.id || 'general')}
               className="p-2 rounded-full bg-sky-700/60 hover:bg-sky-800 cursor-pointer shrink-0"
               title="Accueil"
             >
@@ -722,7 +1260,7 @@ export default function SalonPage() {
             <div className="min-w-0">
               <h1 className="font-bold text-base truncate">{currentSalon.name}</h1>
               <p className="text-[11px] text-sky-100 truncate">
-                {currentUser || 'Membre'}
+                {currentUser}
               </p>
             </div>
           </div>
