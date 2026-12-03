@@ -1305,7 +1305,7 @@ export default function SalonPage() {
 
   return (
     <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] overflow-hidden select-none">
-      <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-[#efeae2] overflow-hidden border border-gray-300 relative">
+      <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-[#efeae2] overflow-hidden border border-gray-300">
         <header className="bg-[#0284c7] text-white px-4 py-3.5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -1379,129 +1379,131 @@ export default function SalonPage() {
           })}
         </nav>
 
-        <div
-          ref={messagesContainerRef}
-          onScroll={handleMessagesScroll}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-2.5 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {errorMsg && (
-            <div className="bg-red-50 text-red-700 text-xs p-2.5 rounded-xl border border-red-200 font-medium">
-              {errorMsg}
-            </div>
-          )}
-          {rows.map((row, idx) => {
-            const rowKey = typeof row.id === 'string' && row.id ? row.id : String(idx);
-            const authorVal = row[senderCol];
-            const bodyVal = row[textCol];
-            const rawDate = row.created_at ?? (dateCol ? row[dateCol] : null);
-            const timeLabel = formatMessageTime(rawDate);
-            const authorLabel =
-              typeof authorVal === 'string' && authorVal.trim() ? authorVal : 'Membre';
-            const bodyLabel = typeof bodyVal === 'string' ? bodyVal : '';
-            const { audioUrls, videoUrls, docAttachments, remainingText } =
-              parseMediaFromBody(bodyLabel);
+        <div className="relative min-h-0 flex-1 flex flex-col overflow-hidden">
+          <div
+            ref={messagesContainerRef}
+            onScroll={handleMessagesScroll}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-2.5 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {errorMsg && (
+              <div className="bg-red-50 text-red-700 text-xs p-2.5 rounded-xl border border-red-200 font-medium">
+                {errorMsg}
+              </div>
+            )}
+            {rows.map((row, idx) => {
+              const rowKey = typeof row.id === 'string' && row.id ? row.id : String(idx);
+              const authorVal = row[senderCol];
+              const bodyVal = row[textCol];
+              const rawDate = row.created_at ?? (dateCol ? row[dateCol] : null);
+              const timeLabel = formatMessageTime(rawDate);
+              const authorLabel =
+                typeof authorVal === 'string' && authorVal.trim() ? authorVal : 'Membre';
+              const bodyLabel = typeof bodyVal === 'string' ? bodyVal : '';
+              const { audioUrls, videoUrls, docAttachments, remainingText } =
+                parseMediaFromBody(bodyLabel);
 
-            return (
-              <div
-                key={rowKey}
-                className="bg-white rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="font-bold text-[#0284c7]">{authorLabel}</p>
-                  {timeLabel && (
-                    <span className="text-[10px] text-gray-500 shrink-0">
-                      {timeLabel}
-                    </span>
-                  )}
-                </div>
-                {remainingText && (
-                  <p className="text-gray-800 mt-0.5 whitespace-pre-wrap break-words">
-                    {remainingText}
-                  </p>
-                )}
-                {docAttachments.map((doc, docIdx) => (
-                  <div
-                    key={`${rowKey}-doc-${docIdx}`}
-                    className="mt-1.5 flex items-center justify-between gap-2 bg-[#f0f2f5] rounded-xl px-3 py-2 border border-gray-200/90 max-w-full"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveDoc(doc)}
-                      className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
-                    >
-                      <span className="shrink-0">📎</span>
-                      <span className="text-[11px] font-semibold text-gray-800 truncate underline decoration-[#0284c7]">
-                        {doc.name}
+              return (
+                <div
+                  key={rowKey}
+                  className="bg-white rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="font-bold text-[#0284c7]">{authorLabel}</p>
+                    {timeLabel && (
+                      <span className="text-[10px] text-gray-500 shrink-0">
+                        {timeLabel}
                       </span>
-                    </button>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    )}
+                  </div>
+                  {remainingText && (
+                    <p className="text-gray-800 mt-0.5 whitespace-pre-wrap break-words">
+                      {remainingText}
+                    </p>
+                  )}
+                  {docAttachments.map((doc, docIdx) => (
+                    <div
+                      key={`${rowKey}-doc-${docIdx}`}
+                      className="mt-1.5 flex items-center justify-between gap-2 bg-[#f0f2f5] rounded-xl px-3 py-2 border border-gray-200/90 max-w-full"
+                    >
                       <button
                         type="button"
                         onClick={() => setActiveDoc(doc)}
-                        className="px-2 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-[#0284c7] text-[10px] font-bold cursor-pointer transition"
+                        className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
                       >
-                        Ouvrir
+                        <span className="shrink-0">📎</span>
+                        <span className="text-[11px] font-semibold text-gray-800 truncate underline decoration-[#0284c7]">
+                          {doc.name}
+                        </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDownloadInApp(doc)}
-                        disabled={downloadingDocUrl === doc.url}
-                        className="px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-sky-700 text-white text-[10px] font-bold cursor-pointer transition"
-                      >
-                        {downloadingDocUrl === doc.url ? '...' : 'Télécharger'}
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveDoc(doc)}
+                          className="px-2 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-[#0284c7] text-[10px] font-bold cursor-pointer transition"
+                        >
+                          Ouvrir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadInApp(doc)}
+                          disabled={downloadingDocUrl === doc.url}
+                          className="px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-sky-700 text-white text-[10px] font-bold cursor-pointer transition"
+                        >
+                          {downloadingDocUrl === doc.url ? '...' : 'Télécharger'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-                {audioUrls.map((audioUrl, audioIdx) => (
-                  <WhatsAppAudioBubblePlayer
-                    key={`${rowKey}-audio-${audioIdx}`}
-                    src={audioUrl}
-                  />
-                ))}
-                {videoUrls.map((videoUrl, videoIdx) => (
-                  <WhatsAppVideoBubblePlayer
-                    key={`${rowKey}-video-${videoIdx}`}
-                    src={videoUrl}
-                  />
-                ))}
-              </div>
-            );
-          })}
-        </div>
-
-        {activeDoc && (
-          <div className="absolute inset-0 z-20 bg-black/60 flex flex-col">
-            <div className="bg-[#0284c7] text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
-              <span className="text-xs font-bold truncate">{activeDoc.name}</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleDownloadInApp(activeDoc)}
-                  disabled={downloadingDocUrl === activeDoc.url}
-                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer transition"
-                >
-                  {downloadingDocUrl === activeDoc.url ? '...' : 'Télécharger'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveDoc(null)}
-                  className="p-1.5 rounded-full bg-sky-800/70 hover:bg-sky-900 text-white cursor-pointer"
-                  title="Fermer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <div className="flex-1 bg-white overflow-hidden">
-              <iframe
-                src={activeDoc.url}
-                title={activeDoc.name}
-                className="w-full h-full border-0"
-              />
-            </div>
+                  ))}
+                  {audioUrls.map((audioUrl, audioIdx) => (
+                    <WhatsAppAudioBubblePlayer
+                      key={`${rowKey}-audio-${audioIdx}`}
+                      src={audioUrl}
+                    />
+                  ))}
+                  {videoUrls.map((videoUrl, videoIdx) => (
+                    <WhatsAppVideoBubblePlayer
+                      key={`${rowKey}-video-${videoIdx}`}
+                      src={videoUrl}
+                    />
+                  ))}
+                </div>
+              );
+            })}
           </div>
-        )}
+
+          {activeDoc && (
+            <div className="absolute inset-0 z-20 bg-black/60 flex flex-col">
+              <div className="bg-[#0284c7] text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+                <span className="text-xs font-bold truncate">{activeDoc.name}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadInApp(activeDoc)}
+                    disabled={downloadingDocUrl === activeDoc.url}
+                    className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer transition"
+                  >
+                    {downloadingDocUrl === activeDoc.url ? '...' : 'Télécharger'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveDoc(null)}
+                    className="p-1.5 rounded-full bg-sky-800/70 hover:bg-sky-900 text-white cursor-pointer"
+                    title="Fermer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 bg-white overflow-hidden">
+                <iframe
+                  src={activeDoc.url}
+                  title={activeDoc.name}
+                  className="w-full h-full border-0"
+                />
+              </div>
+            </div>
+          )}
+        </div>
 
         {selectedFile && (
           <div className="bg-[#f8fafc] border-t border-gray-300 px-3 py-2 flex items-center justify-between gap-2 text-xs text-gray-800 shrink-0">
@@ -1522,7 +1524,7 @@ export default function SalonPage() {
 
         <form
           onSubmit={handleSend}
-          className="bg-[#f0f2f5] border-t border-gray-300 p-3 flex items-center gap-2 shrink-0"
+          className="bg-[#f0f2f5] border-t border-gray-300 px-2.5 py-2.5 sm:rounded-b-3xl flex items-center gap-2 shrink-0"
         >
           <input
             ref={fileInputRef}
@@ -1537,7 +1539,7 @@ export default function SalonPage() {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={sending}
-            className="bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 p-2.5 rounded-full cursor-pointer shrink-0"
+            className="w-10 h-10 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 rounded-full flex items-center justify-center cursor-pointer shrink-0"
             title="Joindre un fichier"
           >
             <Paperclip className="w-4 h-4" />
@@ -1553,13 +1555,13 @@ export default function SalonPage() {
               }
             }}
             placeholder={`Écrire dans ${currentSalon.name}...`}
-            className="flex-1 bg-white border border-gray-300 rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
+            className="min-w-0 flex-1 bg-white border border-gray-300 rounded-2xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
           />
           <button
             type="button"
             onClick={() => void sendMessageNow()}
             disabled={sending}
-            className="bg-[#0284c7] hover:bg-sky-700 text-white p-2.5 rounded-full cursor-pointer shrink-0"
+            className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
             title="Envoyer"
           >
             <Send className="w-4 h-4" />
