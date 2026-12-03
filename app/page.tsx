@@ -1395,16 +1395,24 @@ export default function SalonPage() {
                   </p>
                 )}
                 {docAttachments.map((doc, docIdx) => (
-                  <a
+                  <div
                     key={`${rowKey}-doc-${docIdx}`}
-                    href={doc.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1.5 flex items-center gap-2 bg-[#f0f2f5] hover:bg-sky-50 rounded-xl px-3 py-2 border border-gray-200/90 text-[#0284c7] font-semibold truncate transition"
+                    className="mt-1.5 flex items-center justify-between gap-2 bg-[#f0f2f5] rounded-xl px-3 py-2 border border-gray-200/90 max-w-full"
                   >
-                    <span>📎</span>
-                    <span className="truncate">{doc.name}</span>
-                  </a>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="shrink-0">📎</span>
+                      <span className="text-[11px] font-semibold text-gray-800 truncate">
+                        {doc.name}
+                      </span>
+                    </div>
+                    <a
+                      href={doc.url}
+                      download={doc.name}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-sky-700 text-white text-[10px] font-bold transition"
+                    >
+                      Télécharger
+                    </a>
+                  </div>
                 ))}
                 {audioUrls.map((audioUrl, audioIdx) => (
                   <WhatsAppAudioBubblePlayer
