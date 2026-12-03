@@ -469,6 +469,8 @@ export default function SalonPage() {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [activeDoc, setActiveDoc] = useState<DocumentAttachment | null>(null);
+  const [downloadingDocUrl, setDownloadingDocUrl] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -482,6 +484,29 @@ export default function SalonPage() {
   const dragMovedRef = useRef(false);
   const startXRef = useRef(0);
   const startScrollLeftRef = useRef(0);
+
+  const handleDownloadInApp = async (doc: DocumentAttachment) => {
+    if (!doc.url || downloadingDocUrl === doc.url) return;
+    setDownloadingDocUrl(doc.url);
+    try {
+      const response = await fetch(doc.url);
+      const blob = await response.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = doc.name || 'document';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => {
+        window.URL.revokeObjectURL(objectUrl);
+      }, 1500);
+    } catch {
+      setErrorMsg('Téléchargement impossible pour le moment.');
+    } finally {
+      setDownloadingDocUrl('');
+    }
+  };
 
   const syncSalonFromUrl = useCallback(() => {
     setSalonId(getSalonIdFromLocation());
@@ -1280,7 +1305,7 @@ export default function SalonPage() {
 
   return (
     <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] overflow-hidden select-none">
-      <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-[#efeae2] overflow-hidden border border-gray-300">
+      <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-[#efeae2] overflow-hidden border border-gray-300 relative">
         <header className="bg-[#0284c7] text-white px-4 py-3.5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -1399,19 +1424,33 @@ export default function SalonPage() {
                     key={`${rowKey}-doc-${docIdx}`}
                     className="mt-1.5 flex items-center justify-between gap-2 bg-[#f0f2f5] rounded-xl px-3 py-2 border border-gray-200/90 max-w-full"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveDoc(doc)}
+                      className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                    >
                       <span className="shrink-0">📎</span>
-                      <span className="text-[11px] font-semibold text-gray-800 truncate">
+                      <span className="text-[11px] font-semibold text-gray-800 truncate underline decoration-[#0284c7]">
                         {doc.name}
                       </span>
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveDoc(doc)}
+                        className="px-2 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-[#0284c7] text-[10px] font-bold cursor-pointer transition"
+                      >
+                        Ouvrir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadInApp(doc)}
+                        disabled={downloadingDocUrl === doc.url}
+                        className="px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-sky-700 text-white text-[10px] font-bold cursor-pointer transition"
+                      >
+                        {downloadingDocUrl === doc.url ? '...' : 'Télécharger'}
+                      </button>
                     </div>
-                    <a
-                      href={doc.url}
-                      download={doc.name}
-                      className="shrink-0 px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-sky-700 text-white text-[10px] font-bold transition"
-                    >
-                      Télécharger
-                    </a>
                   </div>
                 ))}
                 {audioUrls.map((audioUrl, audioIdx) => (
@@ -1430,6 +1469,39 @@ export default function SalonPage() {
             );
           })}
         </div>
+
+        {activeDoc && (
+          <div className="absolute inset-0 z-20 bg-black/60 flex flex-col">
+            <div className="bg-[#0284c7] text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+              <span className="text-xs font-bold truncate">{activeDoc.name}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadInApp(activeDoc)}
+                  disabled={downloadingDocUrl === activeDoc.url}
+                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer transition"
+                >
+                  {downloadingDocUrl === activeDoc.url ? '...' : 'Télécharger'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveDoc(null)}
+                  className="p-1.5 rounded-full bg-sky-800/70 hover:bg-sky-900 text-white cursor-pointer"
+                  title="Fermer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-white overflow-hidden">
+              <iframe
+                src={activeDoc.url}
+                title={activeDoc.name}
+                className="w-full h-full border-0"
+              />
+            </div>
+          </div>
+        )}
 
         {selectedFile && (
           <div className="bg-[#f8fafc] border-t border-gray-300 px-3 py-2 flex items-center justify-between gap-2 text-xs text-gray-800 shrink-0">
