@@ -50,8 +50,8 @@ const SALON_COLORS: Record<string, { bg: string; text: string; lightBg: string; 
 };
 
 const ADMIN_NAME = 'Eric MABOM';
-const AUDIO_URL_REGEX = /\.(mp3|m4a|ogg|oga|wav|aac|opus)(?:$|[?#])/i;
-const VIDEO_URL_REGEX = /\.(mp4|mov|webm|m4v|3gp|mkv|avi)(?:$|[?#])/i;
+const AUDIO_EXT_REGEX = /\.(mp3|m4a|ogg|oga|wav|aac|opus)(?:$|[?#])/i;
+const VIDEO_EXT_REGEX = /\.(mp4|mov|webm|m4v|3gp|mkv|avi)(?:$|[?#])/i;
 const MEDIA_PLAY_EVENT = 'nkeuya-media-playing';
 
 function normalizeSalonId(rawId: string): string {
@@ -62,40 +62,48 @@ function normalizeSalonId(rawId: string): string {
   }
 }
 
-function extractMediaUrlFromText(text: string, pattern: RegExp): string | null {
+function extractMediaUrl(text: string, pattern: RegExp): string | null {
   if (!text) return null;
   const matches = text.match(/https?:\/\/[^\s"'<>]+/g) ?? [];
   for (const rawUrl of matches) {
     const cleanedUrl = rawUrl.replace(/[)\]>.,;]+$/, '');
-    if (pattern.test(cleanedUrl)) {
+    if (pattern.test(cleanedUrl) || pattern.test(decodeURIComponentSafe(cleanedUrl))) {
       return cleanedUrl;
     }
   }
   return null;
 }
 
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function getAudioSource(msg: Message): string | null {
-  if (msg.file_url && (msg.file_type === 'audio' || AUDIO_URL_REGEX.test(msg.file_url))) {
+  if (msg.file_url && (msg.file_type === 'audio' || AUDIO_EXT_REGEX.test(msg.file_url))) {
     return msg.file_url;
   }
-  const fromContent = extractMediaUrlFromText(msg.content, AUDIO_URL_REGEX);
+  const fromContent = extractMediaUrl(msg.content, AUDIO_EXT_REGEX);
   if (fromContent) return fromContent;
   return msg.file_type === 'audio' ? msg.file_url || null : null;
 }
 
 function isAudioMessage(msg: Message): boolean {
   if (msg.file_type === 'audio') return true;
-  if (msg.file_url && AUDIO_URL_REGEX.test(msg.file_url)) return true;
-  if (extractMediaUrlFromText(msg.content, AUDIO_URL_REGEX)) return true;
+  if (msg.file_url && AUDIO_EXT_REGEX.test(msg.file_url)) return true;
+  if (extractMediaUrl(msg.content, AUDIO_EXT_REGEX)) return true;
   return false;
 }
 
 function getVideoSource(msg: Message): string | null {
   if (isAudioMessage(msg)) return null;
-  if (msg.file_url && (msg.file_type === 'video' || VIDEO_URL_REGEX.test(msg.file_url))) {
+  if (msg.file_url && (msg.file_type === 'video' || VIDEO_EXT_REGEX.test(msg.file_url))) {
     return msg.file_url;
   }
-  const fromContent = extractMediaUrlFromText(msg.content, VIDEO_URL_REGEX);
+  const fromContent = extractMediaUrl(msg.content, VIDEO_EXT_REGEX);
   if (fromContent) return fromContent;
   return msg.file_type === 'video' ? msg.file_url || null : null;
 }
@@ -103,8 +111,8 @@ function getVideoSource(msg: Message): string | null {
 function isVideoMessage(msg: Message): boolean {
   if (isAudioMessage(msg)) return false;
   if (msg.file_type === 'video') return true;
-  if (msg.file_url && VIDEO_URL_REGEX.test(msg.file_url)) return true;
-  if (extractMediaUrlFromText(msg.content, VIDEO_URL_REGEX)) return true;
+  if (msg.file_url && VIDEO_EXT_REGEX.test(msg.file_url)) return true;
+  if (extractMediaUrl(msg.content, VIDEO_EXT_REGEX)) return true;
   return false;
 }
 
@@ -118,7 +126,7 @@ function formatAudioDuration(seconds: number): string {
 function extractReadableAudioName(url: string, fallbackText?: string): string {
   try {
     const pathname = new URL(url).pathname;
-    const rawName = decodeURIComponent(pathname.split('/').pop() || '');
+    const rawName = decodeURIComponentSafe(pathname.split('/').pop() || '');
     const cleaned = rawName
       .replace(/^\d+[_-][a-zA-Z0-9]*[_-]?/, '')
       .replace(/\.[^.]+$/, '')
@@ -594,9 +602,9 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
     const filePath = `${currentSalonKey}/${fileName}`;
 
     let fileType: 'audio' | 'video' | 'document' = 'document';
-    if (file.type.startsWith('audio/') || AUDIO_URL_REGEX.test(file.name)) {
+    if (file.type.startsWith('audio/') || AUDIO_EXT_REGEX.test(file.name)) {
       fileType = 'audio';
-    } else if (file.type.startsWith('video/') || VIDEO_URL_REGEX.test(file.name)) {
+    } else if (file.type.startsWith('video/') || VIDEO_EXT_REGEX.test(file.name)) {
       fileType = 'video';
     }
 
