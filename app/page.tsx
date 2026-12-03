@@ -1113,15 +1113,15 @@ export default function SalonPage() {
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-3 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 flex flex-col justify-between select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             {authNotice && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3.5 py-2.5 rounded-xl mb-3">
                 {authNotice}
               </div>
             )}
 
             {authError && (
-              <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-3.5 py-2.5 rounded-xl mb-3">
                 {authError}
               </div>
             )}
@@ -1129,32 +1129,34 @@ export default function SalonPage() {
             {authMode === 'login' ? (
               <form
                 onSubmit={(e) => void handleLoginSubmit(e)}
-                className="bg-white rounded-xl px-3.5 py-3 border border-gray-200/80 space-y-3 text-xs"
+                className="flex-1 flex flex-col justify-between gap-4 text-xs"
               >
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">
-                    Nom / Prénom
-                  </label>
-                  <input
-                    type="text"
-                    value={loginName}
-                    onChange={(e) => setLoginName(e.target.value)}
-                    placeholder="Ex. : Eric MABOM"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-semibold text-gray-800 mb-1">
+                      Nom / Prénom
+                    </label>
+                    <input
+                      type="text"
+                      value={loginName}
+                      onChange={(e) => setLoginName(e.target.value)}
+                      placeholder="Ex. : Eric MABOM"
+                      className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">
-                    Mot de passe
-                  </label>
-                  <input
-                    type="password"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Votre mot de passe"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
-                  />
+                  <div>
+                    <label className="block font-semibold text-gray-800 mb-1">
+                      Mot de passe
+                    </label>
+                    <input
+                      type="password"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Votre mot de passe"
+                      className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
                 </div>
 
                 <button
@@ -1168,72 +1170,74 @@ export default function SalonPage() {
             ) : (
               <form
                 onSubmit={(e) => void handleRegisterSubmit(e)}
-                className="bg-white rounded-xl px-3.5 py-3 border border-gray-200/80 space-y-2.5 text-xs"
+                className="flex-1 flex flex-col justify-between gap-3 text-xs"
               >
-                <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-semibold text-gray-800 mb-1">
+                        Nom
+                      </label>
+                      <input
+                        type="text"
+                        value={regNom}
+                        onChange={(e) => setRegNom(e.target.value)}
+                        placeholder="Nom"
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-gray-800 mb-1">
+                        Prénom
+                      </label>
+                      <input
+                        type="text"
+                        value={regPrenom}
+                        onChange={(e) => setRegPrenom(e.target.value)}
+                        placeholder="Prénom"
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      />
+                    </div>
+                  </div>
+
                   <div>
-                    <label className="block font-semibold text-gray-700 mb-1">
-                      Nom
+                    <label className="block font-semibold text-gray-800 mb-1">
+                      Numéro de téléphone
                     </label>
                     <input
-                      type="text"
-                      value={regNom}
-                      onChange={(e) => setRegNom(e.target.value)}
-                      placeholder="Nom"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      type="tel"
+                      value={regPhone}
+                      onChange={(e) => setRegPhone(e.target.value)}
+                      placeholder="Numéro de téléphone"
+                      className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
                     />
                   </div>
+
                   <div>
-                    <label className="block font-semibold text-gray-700 mb-1">
-                      Prénom
+                    <label className="block font-semibold text-gray-800 mb-1">
+                      Création d&apos;un mot de passe
                     </label>
                     <input
-                      type="text"
-                      value={regPrenom}
-                      onChange={(e) => setRegPrenom(e.target.value)}
-                      placeholder="Prénom"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      type="password"
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="Créer un mot de passe"
+                      className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">
-                    Numéro de téléphone
-                  </label>
-                  <input
-                    type="tel"
-                    value={regPhone}
-                    onChange={(e) => setRegPhone(e.target.value)}
-                    placeholder="Numéro de téléphone"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">
-                    Création d&apos;un mot de passe
-                  </label>
-                  <input
-                    type="password"
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="Créer un mot de passe"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">
-                    Confirmation
-                  </label>
-                  <input
-                    type="password"
-                    value={regConfirmPassword}
-                    onChange={(e) => setRegConfirmPassword(e.target.value)}
-                    placeholder="Confirmer le mot de passe"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
-                  />
+                  <div>
+                    <label className="block font-semibold text-gray-800 mb-1">
+                      Confirmation
+                    </label>
+                    <input
+                      type="password"
+                      value={regConfirmPassword}
+                      onChange={(e) => setRegConfirmPassword(e.target.value)}
+                      placeholder="Confirmer le mot de passe"
+                      className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
                 </div>
 
                 <button
