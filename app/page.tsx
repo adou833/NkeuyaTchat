@@ -1059,9 +1059,11 @@ export default function SalonPage() {
 
   if (!sessionLoaded) {
     return (
-      <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] p-4">
-        <div className="bg-white rounded-3xl px-6 py-4 shadow-md text-xs font-semibold text-gray-700 border border-gray-200">
-          Chargement de NkeuyaTchat...
+      <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] overflow-hidden select-none">
+        <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex justify-center items-center bg-[#efeae2] border border-gray-300 p-4">
+          <div className="bg-white rounded-2xl px-6 py-4 shadow-sm text-xs font-semibold text-gray-700 border border-gray-200">
+            Chargement de NkeuyaTchat...
+          </div>
         </div>
       </main>
     );
@@ -1069,174 +1071,176 @@ export default function SalonPage() {
 
   if (!currentUser) {
     return (
-      <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] p-3 sm:p-4 overflow-y-auto">
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden my-auto">
-          <div className="bg-[#0284c7] text-white px-5 py-4 text-center">
-            <h1 className="font-bold text-lg">NkeuyaTchat</h1>
-            <p className="text-xs text-sky-100 mt-0.5">
+      <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] overflow-hidden select-none">
+        <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-[#efeae2] overflow-hidden border border-gray-300">
+          <header className="bg-[#0284c7] text-white px-4 py-3.5 text-center shrink-0">
+            <h1 className="font-bold text-base">NkeuyaTchat</h1>
+            <p className="text-[11px] text-sky-100 mt-0.5">
               Espace familial privé
             </p>
-          </div>
+          </header>
 
-          <div className="p-5 space-y-4">
-            <div className="grid grid-cols-2 gap-2 bg-gray-100 p-1 rounded-2xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthError('');
-                  setAuthNotice('');
-                  setAuthMode('login');
-                }}
-                className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
-                  authMode === 'login'
-                    ? 'bg-[#0284c7] text-white shadow-sm'
-                    : 'text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                Connexion
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthError('');
-                  setAuthNotice('');
-                  setAuthMode('register');
-                }}
-                className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
-                  authMode === 'register'
-                    ? 'bg-[#0284c7] text-white shadow-sm'
-                    : 'text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                S&apos;inscrire
-              </button>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <div className="bg-white rounded-2xl p-4 border border-gray-200/90 space-y-3.5 shadow-sm">
+              <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthNotice('');
+                    setAuthMode('login');
+                  }}
+                  className={`py-2 rounded-lg text-xs font-bold cursor-pointer transition ${
+                    authMode === 'login'
+                      ? 'bg-[#0284c7] text-white shadow-sm'
+                      : 'text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  Connexion
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthNotice('');
+                    setAuthMode('register');
+                  }}
+                  className={`py-2 rounded-lg text-xs font-bold cursor-pointer transition ${
+                    authMode === 'register'
+                      ? 'bg-[#0284c7] text-white shadow-sm'
+                      : 'text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  S&apos;inscrire
+                </button>
+              </div>
+
+              {authNotice && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3 py-2 rounded-xl">
+                  {authNotice}
+                </div>
+              )}
+
+              {authError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-3 py-2 rounded-xl">
+                  {authError}
+                </div>
+              )}
+
+              {authMode === 'login' ? (
+                <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Nom / Prénom
+                    </label>
+                    <input
+                      type="text"
+                      value={loginName}
+                      onChange={(e) => setLoginName(e.target.value)}
+                      placeholder="Ex. : Eric MABOM"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Mot de passe
+                    </label>
+                    <input
+                      type="password"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Votre mot de passe"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-sm font-bold cursor-pointer transition"
+                  >
+                    {authSubmitting ? 'Connexion...' : 'Se connecter'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Nom
+                      </label>
+                      <input
+                        type="text"
+                        value={regNom}
+                        onChange={(e) => setRegNom(e.target.value)}
+                        placeholder="Nom"
+                        className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Prénom
+                      </label>
+                      <input
+                        type="text"
+                        value={regPrenom}
+                        onChange={(e) => setRegPrenom(e.target.value)}
+                        placeholder="Prénom"
+                        className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Numéro de téléphone
+                    </label>
+                    <input
+                      type="tel"
+                      value={regPhone}
+                      onChange={(e) => setRegPhone(e.target.value)}
+                      placeholder="Numéro de téléphone"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Création d&apos;un mot de passe
+                    </label>
+                    <input
+                      type="password"
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="Créer un mot de passe"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Confirmation
+                    </label>
+                    <input
+                      type="password"
+                      value={regConfirmPassword}
+                      onChange={(e) => setRegConfirmPassword(e.target.value)}
+                      placeholder="Confirmer le mot de passe"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-sm font-bold cursor-pointer transition mt-1"
+                  >
+                    {authSubmitting ? 'Envoi...' : "Demande d'accès"}
+                  </button>
+                </form>
+              )}
             </div>
-
-            {authNotice && (
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3.5 py-2.5 rounded-xl">
-                {authNotice}
-              </div>
-            )}
-
-            {authError && (
-              <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-3.5 py-2.5 rounded-xl">
-                {authError}
-              </div>
-            )}
-
-            {authMode === 'login' ? (
-              <form onSubmit={(e) => void handleLoginSubmit(e)} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Nom / Prénom
-                  </label>
-                  <input
-                    type="text"
-                    value={loginName}
-                    onChange={(e) => setLoginName(e.target.value)}
-                    placeholder="Ex. : Eric MABOM"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Mot de passe
-                  </label>
-                  <input
-                    type="password"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Votre mot de passe"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-sm font-bold cursor-pointer transition"
-                >
-                  {authSubmitting ? 'Connexion...' : 'Se connecter'}
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={(e) => void handleRegisterSubmit(e)} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Nom
-                    </label>
-                    <input
-                      type="text"
-                      value={regNom}
-                      onChange={(e) => setRegNom(e.target.value)}
-                      placeholder="Nom"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Prénom
-                    </label>
-                    <input
-                      type="text"
-                      value={regPrenom}
-                      onChange={(e) => setRegPrenom(e.target.value)}
-                      placeholder="Prénom"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Numéro de téléphone
-                  </label>
-                  <input
-                    type="tel"
-                    value={regPhone}
-                    onChange={(e) => setRegPhone(e.target.value)}
-                    placeholder="Numéro de téléphone"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Création d&apos;un mot de passe
-                  </label>
-                  <input
-                    type="password"
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="Créer un mot de passe"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Confirmation
-                  </label>
-                  <input
-                    type="password"
-                    value={regConfirmPassword}
-                    onChange={(e) => setRegConfirmPassword(e.target.value)}
-                    placeholder="Confirmer le mot de passe"
-                    className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0284c7]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-sm font-bold cursor-pointer transition"
-                >
-                  {authSubmitting ? 'Envoi...' : "Demande d'accès"}
-                </button>
-              </form>
-            )}
           </div>
         </div>
       </main>
