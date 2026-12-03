@@ -30,7 +30,9 @@ const SENDER_CANDIDATES = [
 ];
 const DATE_CANDIDATES = ['created_at', 'créer_à', 'cree_a', 'créé_à', 'date'];
 
-const AUDIO_EXT_REGEX = /\.(mp3|m4a|ogg|oga|wav|webm|aac|opus)(?:$|[?#])/i;
+const AUDIO_EXT_REGEX = /\.(mp3|m4a|ogg|oga|wav|aac|opus)(?:$|[?#])/i;
+const VIDEO_EXT_REGEX = /\.(mp4|mov|webm|m4v|3gp|mkv|avi)(?:$|[?#])/i;
+const MEDIA_ACTIVE_EVENT = 'nkeuya-media-active';
 
 function pickField(row: GenericRow | null, candidates: string[]): string | null {
   if (!row) return null;
@@ -107,22 +109,43 @@ function extractAudioTitle(url: string): string {
   }
 }
 
-function parseAudioFromBody(body: string): {
+function safeDecodeUrl(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+}
+
+function parseMediaFromBody(body: string): {
   audioUrls: string[];
+  videoUrls: string[];
   remainingText: string;
 } {
-  const urlMatches = body.match(/https?:\/\/[^\s]+/g) ?? [];
-  const audioUrls = urlMatches.filter((u) => AUDIO_EXT_REGEX.test(u));
+  const urlMatches = body.match(/https?:\/\/[^\s"'<>]+/g) ?? [];
+  const audioUrls: string[] = [];
+  const videoUrls: string[] = [];
 
-  if (audioUrls.length === 0) {
-    return { audioUrls: [], remainingText: body };
+  for (const rawUrl of urlMatches) {
+    const cleanedUrl = rawUrl.replace(/[)\]>.,;]+$/, '');
+    const decodedUrl = safeDecodeUrl(cleanedUrl);
+    if (AUDIO_EXT_REGEX.test(cleanedUrl) || AUDIO_EXT_REGEX.test(decodedUrl)) {
+      audioUrls.push(cleanedUrl);
+    } else if (VIDEO_EXT_REGEX.test(cleanedUrl) || VIDEO_EXT_REGEX.test(decodedUrl)) {
+      videoUrls.push(cleanedUrl);
+    }
+  }
+
+  const mediaUrls = [...audioUrls, ...videoUrls];
+  if (mediaUrls.length === 0) {
+    return { audioUrls: [], videoUrls: [], remainingText: body };
   }
 
   const lines = body
     .split('\n')
     .map((line) => {
       let nextLine = line;
-      for (const u of audioUrls) {
+      for (const u of mediaUrls) {
         if (nextLine.includes(u)) {
           nextLine = nextLine
             .replace(/^📎\s*[^:\n]*:\s*/, '')
@@ -136,6 +159,7 @@ function parseAudioFromBody(body: string): {
 
   return {
     audioUrls,
+    videoUrls,
     remainingText: lines.join('\n'),
   };
 }
@@ -170,7 +194,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
       setIsPlaying(false);
     };
 
-    const onAnotherAudioPlay = (ev: Event) => {
+    const onAnotherMediaPlay = (ev: Event) => {
       const custom = ev as CustomEvent<{ activeSrc: string }>;
       if (custom.detail?.activeSrc !== src && !audio.paused) {
         audio.pause();
@@ -182,7 +206,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('pause', onPause);
-    window.addEventListener('nkeuya-play-audio', onAnotherAudioPlay as EventListener);
+    window.addEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
 
     return () => {
       audio.pause();
@@ -190,7 +214,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('pause', onPause);
-      window.removeEventListener('nkeuya-play-audio', onAnotherAudioPlay as EventListener);
+      window.removeEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
     };
   }, [src]);
 
@@ -205,7 +229,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
     }
 
     window.dispatchEvent(
-      new CustomEvent('nkeuya-play-audio', { detail: { activeSrc: src } })
+      new CustomEvent(MEDIA_ACTIVE_EVENT, { detail: { activeSrc: src } })
     );
 
     try {
@@ -274,6 +298,56 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function WhatsAppVideoBubblePlayer({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const title = extractAudioTitle(src);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const onPlay = () => {
+      window.dispatchEvent(
+        new CustomEvent(MEDIA_ACTIVE_EVENT, { detail: { activeSrc: src } })
+      );
+    };
+
+    const onAnotherMediaPlay = (ev: Event) => {
+      const custom = ev as CustomEvent<{ activeSrc: string }>;
+      if (custom.detail?.activeSrc !== src && !video.paused) {
+        video.pause();
+      }
+    };
+
+    video.addEventListener('play', onPlay);
+    window.addEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
+
+    return () => {
+      video.pause();
+      video.removeEventListener('play', onPlay);
+      window.removeEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
+    };
+  }, [src]);
+
+  return (
+    <div className="mt-1.5 bg-[#f0f2f5] rounded-xl p-2 border border-gray-200/90 max-w-full">
+      <div className="overflow-hidden rounded-lg bg-black">
+        <video
+          ref={videoRef}
+          src={src}
+          controls
+          playsInline
+          preload="metadata"
+          className="w-full max-h-56 bg-black object-contain"
+        />
+      </div>
+      <p className="text-[11px] font-semibold text-gray-800 truncate mt-1.5 px-0.5">
+        {title}
+      </p>
     </div>
   );
 }
@@ -726,7 +800,7 @@ export default function SalonPage() {
             const authorLabel =
               typeof authorVal === 'string' && authorVal.trim() ? authorVal : 'Membre';
             const bodyLabel = typeof bodyVal === 'string' ? bodyVal : '';
-            const { audioUrls, remainingText } = parseAudioFromBody(bodyLabel);
+            const { audioUrls, videoUrls, remainingText } = parseMediaFromBody(bodyLabel);
 
             return (
               <div
@@ -750,6 +824,12 @@ export default function SalonPage() {
                   <WhatsAppAudioBubblePlayer
                     key={`${rowKey}-audio-${audioIdx}`}
                     src={audioUrl}
+                  />
+                ))}
+                {videoUrls.map((videoUrl, videoIdx) => (
+                  <WhatsAppVideoBubblePlayer
+                    key={`${rowKey}-video-${videoIdx}`}
+                    src={videoUrl}
                   />
                 ))}
               </div>
