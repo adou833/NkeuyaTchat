@@ -1080,41 +1080,41 @@ export default function SalonPage() {
             </p>
           </header>
 
-          <div className="bg-[#f0f2f5] border-b border-gray-300 py-2 px-3 shrink-0 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthError('');
-                setAuthNotice('');
-                setAuthMode('login');
-              }}
-              className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
-                authMode === 'login'
-                  ? 'bg-[#0284c7] text-white shadow-sm'
-                  : 'bg-white text-gray-700 border border-gray-300'
-              }`}
-            >
-              Connexion
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthError('');
-                setAuthNotice('');
-                setAuthMode('register');
-              }}
-              className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
-                authMode === 'register'
-                  ? 'bg-[#0284c7] text-white shadow-sm'
-                  : 'bg-white text-gray-700 border border-gray-300'
-              }`}
-            >
-              S&apos;inscrire
-            </button>
-          </div>
-
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 flex flex-col justify-center select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <div className="w-full my-auto space-y-3">
+              <div className="bg-[#f0f2f5] border border-gray-300 p-2 rounded-xl grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthNotice('');
+                    setAuthMode('login');
+                  }}
+                  className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                    authMode === 'login'
+                      ? 'bg-[#0284c7] text-white shadow-sm'
+                      : 'bg-white text-gray-700 border border-gray-300'
+                  }`}
+                >
+                  Connexion
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError('');
+                    setAuthNotice('');
+                    setAuthMode('register');
+                  }}
+                  className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                    authMode === 'register'
+                      ? 'bg-[#0284c7] text-white shadow-sm'
+                      : 'bg-white text-gray-700 border border-gray-300'
+                  }`}
+                >
+                  S&apos;inscrire
+                </button>
+              </div>
+
               {authNotice && (
                 <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3.5 py-2.5 rounded-xl">
                   {authNotice}
