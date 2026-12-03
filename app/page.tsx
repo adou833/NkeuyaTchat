@@ -21,6 +21,11 @@ const ALLOWED_SALONS_STORAGE_KEY = 'nkeuya_allowed_salons';
 
 type GenericRow = Record<string, unknown>;
 
+type DocumentAttachment = {
+  name: string;
+  url: string;
+};
+
 const TEXT_CANDIDATES = ['contenu', 'message', 'texte', 'content', 'body', 'text'];
 const SENDER_CANDIDATES = [
   'expediteur',
@@ -172,6 +177,16 @@ function extractAudioTitle(url: string): string {
   }
 }
 
+function extractFileNameFromUrl(url: string): string {
+  try {
+    const pathname = new URL(url).pathname;
+    const raw = decodeURIComponent(pathname.split('/').pop() || 'Document');
+    return raw.replace(/^\d+-/, '').trim() || 'Document';
+  } catch {
+    return 'Document';
+  }
+}
+
 function safeDecodeUrl(url: string): string {
   try {
     return decodeURIComponent(url);
@@ -183,11 +198,13 @@ function safeDecodeUrl(url: string): string {
 function parseMediaFromBody(body: string): {
   audioUrls: string[];
   videoUrls: string[];
+  docAttachments: DocumentAttachment[];
   remainingText: string;
 } {
   const urlMatches = body.match(/https?:\/\/[^\s"'<>]+/g) ?? [];
   const audioUrls: string[] = [];
   const videoUrls: string[] = [];
+  const docAttachments: DocumentAttachment[] = [];
 
   for (const rawUrl of urlMatches) {
     const cleanedUrl = rawUrl.replace(/[)\]>.,;]+$/, '');
@@ -196,19 +213,24 @@ function parseMediaFromBody(body: string): {
       audioUrls.push(cleanedUrl);
     } else if (VIDEO_EXT_REGEX.test(cleanedUrl) || VIDEO_EXT_REGEX.test(decodedUrl)) {
       videoUrls.push(cleanedUrl);
+    } else {
+      docAttachments.push({
+        name: extractFileNameFromUrl(cleanedUrl),
+        url: cleanedUrl,
+      });
     }
   }
 
-  const mediaUrls = [...audioUrls, ...videoUrls];
-  if (mediaUrls.length === 0) {
-    return { audioUrls: [], videoUrls: [], remainingText: body };
+  const allUrls = [...audioUrls, ...videoUrls, ...docAttachments.map((d) => d.url)];
+  if (allUrls.length === 0) {
+    return { audioUrls: [], videoUrls: [], docAttachments: [], remainingText: body };
   }
 
   const lines = body
     .split('\n')
     .map((line) => {
       let nextLine = line;
-      for (const u of mediaUrls) {
+      for (const u of allUrls) {
         if (nextLine.includes(u)) {
           nextLine = nextLine
             .replace(/^📎\s*[^:\n]*:\s*/, '')
@@ -223,6 +245,7 @@ function parseMediaFromBody(body: string): {
   return {
     audioUrls,
     videoUrls,
+    docAttachments,
     remainingText: lines.join('\n'),
   };
 }
@@ -1350,7 +1373,8 @@ export default function SalonPage() {
             const authorLabel =
               typeof authorVal === 'string' && authorVal.trim() ? authorVal : 'Membre';
             const bodyLabel = typeof bodyVal === 'string' ? bodyVal : '';
-            const { audioUrls, videoUrls, remainingText } = parseMediaFromBody(bodyLabel);
+            const { audioUrls, videoUrls, docAttachments, remainingText } =
+              parseMediaFromBody(bodyLabel);
 
             return (
               <div
@@ -1370,6 +1394,18 @@ export default function SalonPage() {
                     {remainingText}
                   </p>
                 )}
+                {docAttachments.map((doc, docIdx) => (
+                  <a
+                    key={`${rowKey}-doc-${docIdx}`}
+                    href={doc.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1.5 flex items-center gap-2 bg-[#f0f2f5] hover:bg-sky-50 rounded-xl px-3 py-2 border border-gray-200/90 text-[#0284c7] font-semibold truncate transition"
+                  >
+                    <span>📎</span>
+                    <span className="truncate">{doc.name}</span>
+                  </a>
+                ))}
                 {audioUrls.map((audioUrl, audioIdx) => (
                   <WhatsAppAudioBubblePlayer
                     key={`${rowKey}-audio-${audioIdx}`}
