@@ -67,18 +67,25 @@ function getSalonIdFromLocation(): string {
   return 'general';
 }
 
-function checkIsAdmin(rawUser: string | null | undefined): boolean {
-  if (!rawUser) return false;
-  let candidate = rawUser.trim();
-  if (candidate.startsWith('{')) {
+function extractUserDisplayName(rawUser: string | null | undefined): string {
+  if (!rawUser) return '';
+  const trimmed = rawUser.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('{')) {
     try {
-      const parsed = JSON.parse(candidate) as Record<string, unknown>;
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
       const nameVal = parsed.nom_complet ?? parsed.full_name ?? parsed.name ?? parsed.user ?? '';
-      candidate = String(nameVal).trim();
+      return String(nameVal).trim();
     } catch {
-      // garder candidate tel quel
+      return trimmed;
     }
   }
+  return trimmed;
+}
+
+function checkIsAdmin(rawUser: string | null | undefined): boolean {
+  const candidate = extractUserDisplayName(rawUser);
+  if (!candidate) return false;
   return candidate.toLowerCase().replace(/\s+/g, ' ') === 'eric mabom';
 }
 
@@ -156,7 +163,7 @@ export default function SalonPage() {
         window.localStorage.getItem('chat_user') ||
         window.localStorage.getItem('nkeuya_user') ||
         '';
-      setCurrentUser(saved);
+      setCurrentUser(extractUserDisplayName(saved));
       setIsAdmin(checkIsAdmin(saved));
     };
 
@@ -335,7 +342,11 @@ export default function SalonPage() {
     try {
       const sender =
         currentUser ||
-        (typeof window !== 'undefined' && window.localStorage.getItem('chat_user')) ||
+        (typeof window !== 'undefined' &&
+          extractUserDisplayName(
+            window.localStorage.getItem('chat_user') ||
+              window.localStorage.getItem('nkeuya_user')
+          )) ||
         'Eric MABOM';
 
       let finalContent = clean;
@@ -457,8 +468,13 @@ export default function SalonPage() {
   };
 
   const handleQuit = () => {
+    setCurrentUser('');
+    setIsAdmin(false);
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('chat_user');
+      window.localStorage.removeItem('nkeuya_user');
+      window.location.replace('/');
+      return;
     }
     router.replace('/');
   };
