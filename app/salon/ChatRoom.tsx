@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { Paperclip } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface Message {
@@ -49,6 +50,7 @@ const SALON_COLORS: Record<string, { bg: string; text: string; lightBg: string; 
 };
 
 const ADMIN_NAME = 'Eric MABOM';
+const AUDIO_URL_REGEX = /\.(mp3|m4a|ogg|oga|wav|webm|aac|opus)(?:$|[?#])/i;
 
 function normalizeSalonId(rawId: string): string {
   try {
@@ -56,6 +58,190 @@ function normalizeSalonId(rawId: string): string {
   } catch {
     return rawId || 'general';
   }
+}
+
+function getAudioSource(msg: Message): string | null {
+  if (msg.file_url && (msg.file_type === 'audio' || AUDIO_URL_REGEX.test(msg.file_url))) {
+    return msg.file_url;
+  }
+  if (msg.content) {
+    const urls = msg.content.match(/https?:\/\/[^\s]+/g) ?? [];
+    const matchedUrl = urls.find((u) => AUDIO_URL_REGEX.test(u));
+    if (matchedUrl) return matchedUrl;
+  }
+  return msg.file_url || null;
+}
+
+function isAudioMessage(msg: Message): boolean {
+  if (msg.file_type === 'audio') return true;
+  if (msg.file_url && AUDIO_URL_REGEX.test(msg.file_url)) return true;
+  if (msg.content && AUDIO_URL_REGEX.test(msg.content)) return true;
+  return false;
+}
+
+function formatAudioDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function extractReadableAudioName(url: string, fallbackText?: string): string {
+  try {
+    const pathname = new URL(url).pathname;
+    const rawName = decodeURIComponent(pathname.split('/').pop() || '');
+    const cleaned = rawName
+      .replace(/^\d+[_-][a-zA-Z0-9]*[_-]?/, '')
+      .replace(/\.[^.]+$/, '')
+      .replace(/_+/g, ' ')
+      .replace(/\s*-\s*/g, ' - ')
+      .trim();
+    if (cleaned) return cleaned;
+  } catch {
+    // repli sur fallbackText
+  }
+  if (fallbackText) {
+    return fallbackText.replace(/^Fichier partagé\s*:\s*/i, '').trim() || 'Fichier audio';
+  }
+  return 'Fichier audio';
+}
+
+function WhatsAppAudioPlayer({ src, label }: { src: string; label?: string }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const title = extractReadableAudioName(src, label);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const handleLoadedMetadata = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setDuration(audio.duration);
+      }
+    };
+
+    const handleTimeUpdate = () => {
+      setCurrentTime(audio.currentTime || 0);
+    };
+
+    const handleEnded = () => {
+      setIsPlaying(false);
+      setCurrentTime(0);
+    };
+
+    const handlePause = () => {
+      setIsPlaying(false);
+    };
+
+    const handleExternalPlay = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ activeSrc: string }>;
+      if (customEv.detail?.activeSrc !== src && !audio.paused) {
+        audio.pause();
+        setIsPlaying(false);
+      }
+    };
+
+    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
+    audio.addEventListener('timeupdate', handleTimeUpdate);
+    audio.addEventListener('ended', handleEnded);
+    audio.addEventListener('pause', handlePause);
+    window.addEventListener('nkeuya-audio-playing', handleExternalPlay as EventListener);
+
+    return () => {
+      audio.pause();
+      audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
+      audio.removeEventListener('timeupdate', handleTimeUpdate);
+      audio.removeEventListener('ended', handleEnded);
+      audio.removeEventListener('pause', handlePause);
+      window.removeEventListener('nkeuya-audio-playing', handleExternalPlay as EventListener);
+    };
+  }, [src]);
+
+  const togglePlay = async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (!audio.paused) {
+      audio.pause();
+      setIsPlaying(false);
+      return;
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('nkeuya-audio-playing', { detail: { activeSrc: src } })
+    );
+
+    try {
+      await audio.play();
+      setIsPlaying(true);
+    } catch {
+      setIsPlaying(false);
+    }
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const audio = audioRef.current;
+    const nextSec = Number(e.target.value);
+    setCurrentTime(nextSec);
+    if (audio) {
+      audio.currentTime = nextSec;
+    }
+  };
+
+  const maxDuration = duration > 0 ? duration : 1;
+  const progress = Math.min(100, Math.max(0, (currentTime / maxDuration) * 100));
+
+  return (
+    <div className="mt-1.5 rounded-xl border border-gray-200 bg-[#f0f2f5] px-2.5 py-2">
+      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => void togglePlay()}
+          aria-label={isPlaying ? 'Pause' : 'Lecture'}
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#1e3a8a] text-white transition hover:bg-blue-800 active:scale-95"
+        >
+          {isPlaying ? (
+            <span className="text-[10px] font-bold tracking-tighter">❚❚</span>
+          ) : (
+            <span className="ml-0.5 text-[11px] font-bold">▶</span>
+          )}
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <p className="mb-1 truncate text-[11px] font-semibold text-gray-800">
+            {title}
+          </p>
+          <div className="relative flex h-3.5 items-center">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-300">
+              <div
+                className="h-full rounded-full bg-[#1e3a8a] transition-[width] duration-100"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={maxDuration}
+              step={0.1}
+              value={Math.min(currentTime, maxDuration)}
+              onChange={handleSeek}
+              aria-label="Position de lecture"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+          </div>
+          <div className="mt-0.5 flex items-center justify-between text-[10px] tabular-nums text-gray-500">
+            <span>{formatAudioDuration(currentTime)}</span>
+            <span>{duration > 0 ? formatAudioDuration(duration) : '0:00'}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function ChatRoom({ salonId }: ChatRoomProps) {
@@ -853,40 +1039,46 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
                   <h3 className="text-xs font-semibold uppercase text-blue-400">
                     Membres connectés ({onlineUsers.length})
                   </h3>
-                  {onlineUsers.map((name, index) => (
-                    <div
-                      key={index}
-                      className="rounded-lg border border-blue-900 bg-[#1e293b] p-3 text-xs font-bold"
-                    >
-                      {name}
-                    </div>
-                  ))}
+                  {onlineUsers.length === 0 ? (
+                    <p className="text-xs text-gray-400">Aucun membre connecté.</p>
+                  ) : (
+                    onlineUsers.map((uName) => (
+                      <div
+                        key={uName}
+                        className="flex items-center justify-between rounded-lg border border-blue-900 bg-[#1e293b] p-3"
+                      >
+                        <span className="text-xs font-bold text-gray-100">{uName}</span>
+                        <span className="text-[10px] font-semibold text-emerald-400">
+                          En ligne
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
 
               {adminTab === 'moderation' && (
                 <div className="space-y-3">
                   <h3 className="text-xs font-semibold uppercase text-blue-400">
-                    Modération
+                    Modération des messages récents
                   </h3>
-                  {adminMessages.map((msg) => (
+                  {adminMessages.map((m) => (
                     <div
-                      key={msg.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-blue-900 bg-[#1e293b] p-3"
+                      key={m.id}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-blue-900 bg-[#1e293b] p-3"
                     >
-                      <div className="min-w-0">
-                        <span className="text-[11px] font-bold text-blue-400">
-                          {msg.username || msg.sender || 'Membre'}
-                        </span>
-                        <span className="ml-2 text-[10px] text-gray-400">
-                          ({getSalonLabel(msg.salon_id)})
-                        </span>
-                        <p className="truncate text-xs text-gray-200">{msg.content}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold text-blue-300">
+                          {m.username || m.sender || 'Membre'} · {getSalonLabel(m.salon_id)}
+                        </p>
+                        <p className="mt-0.5 break-words text-xs text-gray-200">
+                          {m.content}
+                        </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => deleteMessage(msg.id)}
-                        className="shrink-0 cursor-pointer rounded bg-red-950 px-2.5 py-1 text-[10px] font-bold text-red-300"
+                        onClick={() => deleteMessage(m.id)}
+                        className="shrink-0 cursor-pointer rounded bg-red-950 px-2 py-1 text-[10px] font-bold text-red-300"
                       >
                         Suppr.
                       </button>
@@ -907,15 +1099,14 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
                     rows={3}
                     value={announcementText}
                     onChange={(e) => setAnnouncementText(e.target.value)}
-                    placeholder="Votre message d'annonce..."
-                    required
+                    placeholder="Écrire votre annonce..."
                     className="w-full rounded-lg border border-blue-800 bg-[#111b21] p-2.5 text-xs text-white"
                   />
                   <button
                     type="submit"
-                    className="cursor-pointer rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-gray-900 transition hover:bg-amber-600"
+                    className="cursor-pointer rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-gray-900 hover:bg-amber-400"
                   >
-                    Envoyer l&apos;annonce
+                    Diffuser l&apos;annonce
                   </button>
                 </form>
               )}
@@ -923,64 +1114,65 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
           </div>
         ) : (
           <>
-            <div className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
-              <div
-                style={{
-                  backgroundColor: activeTheme.lightBg,
-                  borderColor: activeTheme.border,
-                  color: activeTheme.text,
-                }}
-                className="mx-auto w-fit rounded-full border px-3 py-1 text-[11px] font-semibold"
-              >
-                Salon : {getSalonLabel(currentSalonKey)}
-              </div>
-
+            <div
+              className="flex-1 space-y-2.5 overflow-y-auto p-4"
+              style={{ backgroundColor: activeTheme.lightBg }}
+            >
               {messages.map((msg) => {
-                const senderName = msg.username || msg.sender || 'Membre';
-                const isMine =
-                  fullName && senderName.toLowerCase() === fullName.toLowerCase();
+                const isOwn =
+                  fullName &&
+                  (msg.username || msg.sender || '').toLowerCase() ===
+                    fullName.toLowerCase();
+                const timeText = msg.created_at
+                  ? new Date(msg.created_at).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : '';
+                const audioSrc = getAudioSource(msg);
+                const showAudio = isAudioMessage(msg) && Boolean(audioSrc);
 
                 return (
                   <div
                     key={msg.id}
-                    className={`flex flex-col ${
-                      isMine ? 'items-end' : 'items-start'
-                    }`}
+                    className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
                       className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs shadow-sm ${
-                        isMine
-                          ? 'rounded-tr-sm bg-[#d9fdd3] text-[#111b21]'
-                          : 'rounded-tl-sm bg-white text-[#111b21]'
+                        isOwn
+                          ? 'bg-[#dcf8c6] text-[#111b21]'
+                          : 'bg-white text-[#111b21]'
                       }`}
                     >
-                      {!isMine && (
-                        <div className="mb-0.5 text-[10px] font-bold text-[#1e3a8a]">
-                          {senderName}
-                        </div>
-                      )}
-                      <p className="whitespace-pre-wrap break-words leading-relaxed">
-                        {msg.content}
-                      </p>
-                      {msg.file_url && msg.file_type === 'audio' && (
-                        <audio controls src={msg.file_url} className="mt-2 max-w-full" />
-                      )}
-                      {msg.file_url && msg.file_type === 'video' && (
-                        <video
-                          controls
-                          src={msg.file_url}
-                          className="mt-2 max-h-48 rounded-lg"
-                        />
-                      )}
-                      {msg.file_url && msg.file_type === 'document' && (
-                        <a
-                          href={msg.file_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-1.5 inline-block text-[11px] font-semibold text-blue-700 underline"
+                      {!isOwn && (
+                        <p
+                          className="mb-0.5 text-[11px] font-bold"
+                          style={{ color: activeTheme.text }}
                         >
-                          Ouvrir le fichier
-                        </a>
+                          {msg.username || msg.sender || 'Membre'}
+                        </p>
+                      )}
+                      <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+
+                      {showAudio && audioSrc ? (
+                        <WhatsAppAudioPlayer src={audioSrc} label={msg.content} />
+                      ) : (
+                        msg.file_url && (
+                          <a
+                            href={msg.file_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-block text-xs font-semibold text-blue-700 underline"
+                          >
+                            Ouvrir le fichier
+                          </a>
+                        )
+                      )}
+
+                      {timeText && (
+                        <div className="mt-1 text-right text-[10px] text-gray-500">
+                          {timeText}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -1003,9 +1195,15 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="cursor-pointer rounded-full bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm transition hover:bg-gray-100 disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-gray-300 bg-white text-gray-700 shadow-sm transition hover:bg-gray-100 disabled:opacity-50"
+                title="Joindre un fichier"
+                aria-label="Joindre un fichier"
               >
-                {uploading ? '...' : 'Fichier'}
+                {uploading ? (
+                  <span className="text-[10px] font-bold">...</span>
+                ) : (
+                  <Paperclip className="h-4 w-4" />
+                )}
               </button>
               <input
                 type="text"
