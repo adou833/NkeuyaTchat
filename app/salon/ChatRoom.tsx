@@ -64,7 +64,7 @@ function normalizeSalonId(rawId: string): string {
 
 function extractMediaUrlFromText(text: string, pattern: RegExp): string | null {
   if (!text) return null;
-  const matches = text.match(/https?:\/\/[^\s]+/g) ?? [];
+  const matches = text.match(/https?:\/\/[^\s"'<>]+/g) ?? [];
   for (const rawUrl of matches) {
     const cleanedUrl = rawUrl.replace(/[)\]>.,;]+$/, '');
     if (pattern.test(cleanedUrl)) {
