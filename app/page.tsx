@@ -1081,8 +1081,8 @@ export default function SalonPage() {
           </header>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 flex flex-col justify-center select-text [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-            <div className="w-full my-auto space-y-3">
-              <div className="bg-[#f0f2f5] border border-gray-300 p-2 rounded-xl grid grid-cols-2 gap-2">
+            <div className="w-full my-auto bg-white rounded-2xl p-5 border border-gray-200/90 shadow-sm space-y-4 text-xs">
+              <div className="bg-[#f0f2f5] border border-gray-300 p-1.5 rounded-xl grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1090,7 +1090,7 @@ export default function SalonPage() {
                     setAuthNotice('');
                     setAuthMode('login');
                   }}
-                  className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  className={`py-2.5 rounded-xl text-xs font-bold cursor-pointer transition ${
                     authMode === 'login'
                       ? 'bg-[#0284c7] text-white shadow-sm'
                       : 'bg-white text-gray-700 border border-gray-300'
@@ -1105,7 +1105,7 @@ export default function SalonPage() {
                     setAuthNotice('');
                     setAuthMode('register');
                   }}
-                  className={`py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  className={`py-2.5 rounded-xl text-xs font-bold cursor-pointer transition ${
                     authMode === 'register'
                       ? 'bg-[#0284c7] text-white shadow-sm'
                       : 'bg-white text-gray-700 border border-gray-300'
@@ -1130,10 +1130,10 @@ export default function SalonPage() {
               {authMode === 'login' ? (
                 <form
                   onSubmit={(e) => void handleLoginSubmit(e)}
-                  className="bg-white rounded-xl px-3.5 py-3 border border-gray-200/80 space-y-3 text-xs"
+                  className="space-y-4 text-xs"
                 >
                   <div>
-                    <label className="block font-semibold text-gray-700 mb-1">
+                    <label className="block font-semibold text-gray-700 mb-1.5">
                       Nom / Prénom
                     </label>
                     <input
@@ -1141,12 +1141,12 @@ export default function SalonPage() {
                       value={loginName}
                       onChange={(e) => setLoginName(e.target.value)}
                       placeholder="Ex. : Eric MABOM"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-gray-700 mb-1">
+                    <label className="block font-semibold text-gray-700 mb-1.5">
                       Mot de passe
                     </label>
                     <input
@@ -1154,14 +1154,14 @@ export default function SalonPage() {
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Votre mot de passe"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={authSubmitting}
-                    className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition"
+                    className="w-full py-3 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition"
                   >
                     {authSubmitting ? 'Connexion...' : 'Se connecter'}
                   </button>
@@ -1169,9 +1169,9 @@ export default function SalonPage() {
               ) : (
                 <form
                   onSubmit={(e) => void handleRegisterSubmit(e)}
-                  className="bg-white rounded-xl px-3.5 py-3 border border-gray-200/80 space-y-2.5 text-xs"
+                  className="space-y-3.5 text-xs"
                 >
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="block font-semibold text-gray-700 mb-1">
                         Nom
@@ -1181,7 +1181,7 @@ export default function SalonPage() {
                         value={regNom}
                         onChange={(e) => setRegNom(e.target.value)}
                         placeholder="Nom"
-                        className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                        className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
                       />
                     </div>
                     <div>
@@ -1193,7 +1193,7 @@ export default function SalonPage() {
                         value={regPrenom}
                         onChange={(e) => setRegPrenom(e.target.value)}
                         placeholder="Prénom"
-                        className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                        className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
                       />
                     </div>
                   </div>
@@ -1207,7 +1207,7 @@ export default function SalonPage() {
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value)}
                       placeholder="Numéro de téléphone"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
                     />
                   </div>
 
@@ -1220,7 +1220,7 @@ export default function SalonPage() {
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}
                       placeholder="Créer un mot de passe"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
                     />
                   </div>
 
@@ -1233,14 +1233,14 @@ export default function SalonPage() {
                       value={regConfirmPassword}
                       onChange={(e) => setRegConfirmPassword(e.target.value)}
                       placeholder="Confirmer le mot de passe"
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0284c7]"
+                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0284c7]"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={authSubmitting}
-                    className="w-full py-2.5 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition"
+                    className="w-full py-3 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-xs font-bold cursor-pointer transition"
                   >
                     {authSubmitting ? 'Envoi...' : "Demande d'accès"}
                   </button>
