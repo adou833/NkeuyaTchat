@@ -50,7 +50,9 @@ const SALON_COLORS: Record<string, { bg: string; text: string; lightBg: string; 
 };
 
 const ADMIN_NAME = 'Eric MABOM';
-const AUDIO_URL_REGEX = /\.(mp3|m4a|ogg|oga|wav|webm|aac|opus)(?:$|[?#])/i;
+const AUDIO_URL_REGEX = /\.(mp3|m4a|ogg|oga|wav|aac|opus)(?:$|[?#])/i;
+const VIDEO_URL_REGEX = /\.(mp4|mov|webm|m4v|3gp|mkv|avi)(?:$|[?#])/i;
+const MEDIA_PLAY_EVENT = 'nkeuya-media-playing';
 
 function normalizeSalonId(rawId: string): string {
   try {
@@ -60,22 +62,49 @@ function normalizeSalonId(rawId: string): string {
   }
 }
 
+function extractMediaUrlFromText(text: string, pattern: RegExp): string | null {
+  if (!text) return null;
+  const matches = text.match(/https?:\/\/[^\s]+/g) ?? [];
+  for (const rawUrl of matches) {
+    const cleanedUrl = rawUrl.replace(/[)\]>.,;]+$/, '');
+    if (pattern.test(cleanedUrl)) {
+      return cleanedUrl;
+    }
+  }
+  return null;
+}
+
 function getAudioSource(msg: Message): string | null {
   if (msg.file_url && (msg.file_type === 'audio' || AUDIO_URL_REGEX.test(msg.file_url))) {
     return msg.file_url;
   }
-  if (msg.content) {
-    const urls = msg.content.match(/https?:\/\/[^\s]+/g) ?? [];
-    const matchedUrl = urls.find((u) => AUDIO_URL_REGEX.test(u));
-    if (matchedUrl) return matchedUrl;
-  }
-  return msg.file_url || null;
+  const fromContent = extractMediaUrlFromText(msg.content, AUDIO_URL_REGEX);
+  if (fromContent) return fromContent;
+  return msg.file_type === 'audio' ? msg.file_url || null : null;
 }
 
 function isAudioMessage(msg: Message): boolean {
   if (msg.file_type === 'audio') return true;
   if (msg.file_url && AUDIO_URL_REGEX.test(msg.file_url)) return true;
-  if (msg.content && AUDIO_URL_REGEX.test(msg.content)) return true;
+  if (extractMediaUrlFromText(msg.content, AUDIO_URL_REGEX)) return true;
+  return false;
+}
+
+function getVideoSource(msg: Message): string | null {
+  if (isAudioMessage(msg)) return null;
+  if (msg.file_url && (msg.file_type === 'video' || VIDEO_URL_REGEX.test(msg.file_url))) {
+    return msg.file_url;
+  }
+  const fromContent = extractMediaUrlFromText(msg.content, VIDEO_URL_REGEX);
+  if (fromContent) return fromContent;
+  return msg.file_type === 'video' ? msg.file_url || null : null;
+}
+
+function isVideoMessage(msg: Message): boolean {
+  if (isAudioMessage(msg)) return false;
+  if (msg.file_type === 'video') return true;
+  if (msg.file_url && VIDEO_URL_REGEX.test(msg.file_url)) return true;
+  if (extractMediaUrlFromText(msg.content, VIDEO_URL_REGEX)) return true;
   return false;
 }
 
@@ -101,7 +130,13 @@ function extractReadableAudioName(url: string, fallbackText?: string): string {
     // repli sur fallbackText
   }
   if (fallbackText) {
-    return fallbackText.replace(/^Fichier partagé\s*:\s*/i, '').trim() || 'Fichier audio';
+    return (
+      fallbackText
+        .replace(/^📎\s*/, '')
+        .replace(/^Fichier partagé\s*:\s*/i, '')
+        .replace(/:\s*https?:\/\/\S+$/i, '')
+        .trim() || 'Fichier audio'
+    );
   }
   return 'Fichier audio';
 }
@@ -149,7 +184,7 @@ function WhatsAppAudioPlayer({ src, label }: { src: string; label?: string }) {
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('pause', handlePause);
-    window.addEventListener('nkeuya-audio-playing', handleExternalPlay as EventListener);
+    window.addEventListener(MEDIA_PLAY_EVENT, handleExternalPlay as EventListener);
 
     return () => {
       audio.pause();
@@ -157,7 +192,7 @@ function WhatsAppAudioPlayer({ src, label }: { src: string; label?: string }) {
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('ended', handleEnded);
       audio.removeEventListener('pause', handlePause);
-      window.removeEventListener('nkeuya-audio-playing', handleExternalPlay as EventListener);
+      window.removeEventListener(MEDIA_PLAY_EVENT, handleExternalPlay as EventListener);
     };
   }, [src]);
 
@@ -172,7 +207,7 @@ function WhatsAppAudioPlayer({ src, label }: { src: string; label?: string }) {
     }
 
     window.dispatchEvent(
-      new CustomEvent('nkeuya-audio-playing', { detail: { activeSrc: src } })
+      new CustomEvent(MEDIA_PLAY_EVENT, { detail: { activeSrc: src } })
     );
 
     try {
@@ -240,6 +275,50 @@ function WhatsAppAudioPlayer({ src, label }: { src: string; label?: string }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ChatVideoPlayer({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const handlePlay = () => {
+      window.dispatchEvent(
+        new CustomEvent(MEDIA_PLAY_EVENT, { detail: { activeSrc: src } })
+      );
+    };
+
+    const handleExternalPlay = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ activeSrc: string }>;
+      if (customEv.detail?.activeSrc !== src && !video.paused) {
+        video.pause();
+      }
+    };
+
+    video.addEventListener('play', handlePlay);
+    window.addEventListener(MEDIA_PLAY_EVENT, handleExternalPlay as EventListener);
+
+    return () => {
+      video.pause();
+      video.removeEventListener('play', handlePlay);
+      window.removeEventListener(MEDIA_PLAY_EVENT, handleExternalPlay as EventListener);
+    };
+  }, [src]);
+
+  return (
+    <div className="mt-1.5 overflow-hidden rounded-xl border border-gray-200 bg-black">
+      <video
+        ref={videoRef}
+        src={src}
+        controls
+        playsInline
+        preload="metadata"
+        className="max-h-56 w-full bg-black object-contain"
+      />
     </div>
   );
 }
@@ -507,23 +586,31 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
     if (!file || !fullName) return;
 
     setUploading(true);
-    setStatusFeedback(null);
+    setStatusFeedback('Envoi du fichier en cours...');
 
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${Date.now()}_${Math.random().toString(36).substring(2)}.${fileExt}`;
+    const rawExt = file.name.includes('.') ? file.name.split('.').pop() || '' : '';
+    const safeExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const fileName = `${Date.now()}_${Math.random().toString(36).substring(2)}.${safeExt}`;
     const filePath = `${currentSalonKey}/${fileName}`;
 
     let fileType: 'audio' | 'video' | 'document' = 'document';
-    if (file.type.startsWith('audio/')) fileType = 'audio';
-    else if (file.type.startsWith('video/')) fileType = 'video';
+    if (file.type.startsWith('audio/') || AUDIO_URL_REGEX.test(file.name)) {
+      fileType = 'audio';
+    } else if (file.type.startsWith('video/') || VIDEO_URL_REGEX.test(file.name)) {
+      fileType = 'video';
+    }
 
     const { error: uploadError } = await supabase.storage
       .from('chat_media')
-      .upload(filePath, file);
+      .upload(filePath, file, {
+        contentType: file.type || undefined,
+        upsert: false,
+      });
 
     if (uploadError) {
       setStatusFeedback("Erreur lors de l'envoi du fichier : " + uploadError.message);
       setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
@@ -546,11 +633,18 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
 
     if (error) {
       setStatusFeedback("Erreur d'enregistrement du fichier : " + error.message);
-    } else if (data && data.length > 0) {
-      setMessages((prev) => [...prev, data[0] as Message]);
-      requestAnimationFrame(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
-      });
+    } else {
+      setStatusFeedback(null);
+      if (data && data.length > 0) {
+        setMessages((prev) => {
+          const exists = prev.some((m) => m.id === data[0].id);
+          if (exists) return prev;
+          return [...prev, data[0] as Message];
+        });
+        requestAnimationFrame(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+        });
+      }
     }
 
     setUploading(false);
@@ -1131,6 +1225,8 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
                   : '';
                 const audioSrc = getAudioSource(msg);
                 const showAudio = isAudioMessage(msg) && Boolean(audioSrc);
+                const videoSrc = getVideoSource(msg);
+                const showVideo = !showAudio && isVideoMessage(msg) && Boolean(videoSrc);
 
                 return (
                   <div
@@ -1152,10 +1248,14 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
                           {msg.username || msg.sender || 'Membre'}
                         </p>
                       )}
-                      <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                      {!showAudio && !showVideo && (
+                        <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                      )}
 
                       {showAudio && audioSrc ? (
                         <WhatsAppAudioPlayer src={audioSrc} label={msg.content} />
+                      ) : showVideo && videoSrc ? (
+                        <ChatVideoPlayer src={videoSrc} />
                       ) : (
                         msg.file_url && (
                           <a
