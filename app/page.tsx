@@ -2099,7 +2099,7 @@ export default function SalonPage() {
             placeholder={`Écrire dans ${currentSalon.name}...`}
             className="min-w-0 flex-1 bg-white border border-gray-300 rounded-2xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:border-[#0284c7]"
           />
-          ) : text.trim().length > 0 || selectedFile || recordedVoiceFile ? (
+          {text.trim().length > 0 || selectedFile || recordedVoiceFile ? (
             <button
               type="button"
               onClick={() => void sendMessageNow()}
@@ -2125,6 +2125,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
