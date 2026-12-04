@@ -555,6 +555,7 @@ export default function SalonPage() {
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceSendAfterStopRef = useRef(false);
+  const voicePendingReleaseRef = useRef<boolean>(false);
   const voiceTimerRef = useRef<number | null>(null);
   const [activeDoc, setActiveDoc] = useState<DocumentAttachment | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
