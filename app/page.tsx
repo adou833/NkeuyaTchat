@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -470,6 +470,7 @@ export default function SalonPage() {
   const [sending, setSending] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [activeDoc, setActiveDoc] = useState<DocumentAttachment | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
   const [downloadingDocUrl, setDownloadingDocUrl] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -881,6 +882,120 @@ export default function SalonPage() {
 
     void loadMessages(currentSalon.id);
   }, [currentUser, currentSalon.id, loadMessages]);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setOnlineUsers([]);
+      return;
+    }
+
+    const activeSalon = currentSalon.id;
+    const activeDateKey = dateCol ?? 'created_at';
+
+    const sortMessages = (list: GenericRow[]) =>
+      [...list].sort((a, b) => {
+        const rawA = a[activeDateKey] ?? a.created_at;
+        const rawB = b[activeDateKey] ?? b.created_at;
+        const da = rawA ? new Date(String(rawA)).getTime() : 0;
+        const db = rawB ? new Date(String(rawB)).getTime() : 0;
+        return da - db;
+      });
+
+    const getRowKey = (row: GenericRow) => {
+      if (row.id !== undefined && row.id !== null) return 'id:' + String(row.id);
+      const sVal = String(row[senderCol] ?? row.expediteur ?? '');
+      const tVal = String(row[textCol] ?? row.contenu ?? '');
+      const dVal = String(row[activeDateKey] ?? row.created_at ?? '');
+      return 'fallback:' + sVal + '|' + tVal + '|' + dVal;
+    };
+
+    const channel = supabase
+      .channel('salon-live-' + activeSalon)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'messages',
+          filter: 'salon=eq.' + activeSalon,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT' && payload.new) {
+            const incoming = payload.new as GenericRow;
+            const incomingKey = getRowKey(incoming);
+            setRows((prev) => {
+              if (prev.some((r) => getRowKey(r) === incomingKey)) {
+                return prev;
+              }
+              const next = sortMessages([...prev, incoming]);
+              messagesBySalonRef.current[activeSalon] = next;
+              return next;
+            });
+          } else if (payload.eventType === 'UPDATE' && payload.new) {
+            const updated = payload.new as GenericRow;
+            const updatedKey = getRowKey(updated);
+            setRows((prev) => {
+              const next = sortMessages(
+                prev.map((r) => {
+                  const sameId =
+                    updated.id !== undefined &&
+                    r.id !== undefined &&
+                    String(r.id) === String(updated.id);
+                  return sameId || getRowKey(r) === updatedKey ? updated : r;
+                })
+              );
+              messagesBySalonRef.current[activeSalon] = next;
+              return next;
+            });
+          } else if (payload.eventType === 'DELETE' && payload.old) {
+            const deleted = payload.old as GenericRow;
+            setRows((prev) => {
+              const next = prev.filter((r) => {
+                if (deleted.id !== undefined && r.id !== undefined) {
+                  return String(r.id) !== String(deleted.id);
+                }
+                return getRowKey(r) !== getRowKey(deleted);
+              });
+              messagesBySalonRef.current[activeSalon] = next;
+              return next;
+            });
+          }
+        }
+      )
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState() as Record<
+          string,
+          Array<{ user?: string }>
+        >;
+        const names = new Set<string>();
+        Object.values(state).forEach((metas) => {
+          if (Array.isArray(metas)) {
+            metas.forEach((m) => {
+              const cleanUser = String(m?.user ?? '').trim();
+              if (cleanUser) names.add(cleanUser);
+            });
+          }
+        });
+        setOnlineUsers(Array.from(names));
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          try {
+            await channel.track({
+              user: currentUser,
+              salon: activeSalon,
+              online_at: new Date().toISOString(),
+            });
+          } catch {
+            // ignorer si non supporte
+          }
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [currentUser, currentSalon.id, dateCol, senderCol, textCol]);
 
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current;
@@ -1321,6 +1436,11 @@ export default function SalonPage() {
               <h1 className="font-bold text-base truncate">{currentSalon.name}</h1>
               <p className="text-[11px] text-sky-100 truncate">
                 {currentUser}
+              </p>
+              <p className="text-[10px] text-emerald-100 truncate">
+                {onlineUsers.length > 0
+                  ? 'En ligne (' + String(onlineUsers.length) + ') : ' + onlineUsers.join(', ')
+                  : 'En ligne : ' + currentUser}
               </p>
             </div>
           </div>
