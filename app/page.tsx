@@ -2099,15 +2099,6 @@ export default function SalonPage() {
             placeholder={`Écrire dans ${currentSalon.name}...`}
             className="min-w-0 flex-1 bg-white border border-gray-300 rounded-2xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:border-[#0284c7]"
           />
-          {isRecordingVoice ? (
-            <button
-              type="button"
-              onClick={() => stopVoiceRecording(true)}
-              className="w-10 h-10 bg-rose-600 hover:bg-rose-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
-              title="Arrêter et envoyer le vocal"
-            >
-              <Square className="w-4 h-4" />
-            </button>
           ) : text.trim().length > 0 || selectedFile || recordedVoiceFile ? (
             <button
               type="button"
