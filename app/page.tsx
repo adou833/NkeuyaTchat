@@ -1361,12 +1361,8 @@ export default function SalonPage() {
       };
 
       mediaRecorderRef.current = recorder;
-      setVoiceSeconds(0);
       setIsRecordingVoice(true);
       recorder.start(250);
-      voiceTimerRef.current = window.setInterval(() => {
-        setVoiceSeconds((prev) => prev + 1);
-      }, 1000);
       if (voicePendingReleaseRef.current) {
         voicePendingReleaseRef.current = false;
         voiceSendAfterStopRef.current = true;
