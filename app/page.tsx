@@ -1253,6 +1253,28 @@ export default function SalonPage() {
 
   const sendMessageRef = useRef<((overrideVoice?: File | null) => Promise<void>) | null>(null);
 
+  useEffect(() => {
+    if (!isRecordingVoice) {
+      if (voiceTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearInterval(voiceTimerRef.current);
+        voiceTimerRef.current = null;
+      }
+      return;
+    }
+    const startedAt = Date.now();
+    setVoiceSeconds(0);
+    const intervalId = window.setInterval(() => {
+      setVoiceSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 250);
+    voiceTimerRef.current = intervalId;
+    return () => {
+      window.clearInterval(intervalId);
+      if (voiceTimerRef.current === intervalId) {
+        voiceTimerRef.current = null;
+      }
+    };
+  }, [isRecordingVoice]);
+
   const cleanupVoiceStream = useCallback(() => {
     if (voiceTimerRef.current !== null && typeof window !== "undefined") {
       window.clearInterval(voiceTimerRef.current);
@@ -1362,8 +1384,7 @@ export default function SalonPage() {
       mediaRecorderRef.current = recorder;
       setIsRecordingVoice(true);
       recorder.start(250);
-      if (voiceTimerRef.current !== null) { window.clearInterval(voiceTimerRef.current); voiceTimerRef.current = null; }
-      const voiceStartedAt = Date.now(); voiceTimerRef.current = window.setInterval(() => { setVoiceSeconds(Math.floor((Date.now() - voiceStartedAt) / 1000)); }, 250);
+
       if (voicePendingReleaseRef.current) {
         voicePendingReleaseRef.current = false;
         voiceSendAfterStopRef.current = true;
@@ -2126,6 +2147,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
