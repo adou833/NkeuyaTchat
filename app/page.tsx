@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { ArrowLeft, Send, LogOut, ShieldCheck, Paperclip, X } from 'lucide-react';
+import { ArrowLeft, Send, LogOut, ShieldCheck, Paperclip, X, Mic, Square } from 'lucide-react';
 
 const SALONS = [
   { id: 'general', name: 'Général', icon: '💬' },
@@ -469,6 +469,14 @@ export default function SalonPage() {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const [recordedVoiceFile, setRecordedVoiceFile] = useState<File | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceSendAfterStopRef = useRef(false);
+  const voiceTimerRef = useRef<number | null>(null);
   const [activeDoc, setActiveDoc] = useState<DocumentAttachment | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
   const [unreadBySalon, setUnreadBySalon] = useState<Record<string, number>>({});
@@ -1163,10 +1171,113 @@ export default function SalonPage() {
     }
   };
 
-  const sendMessageNow = async () => {
-    const clean = text.trim();
-    if ((!clean && !selectedFile) || sending) return;
+  const cleanupVoiceStream = useCallback(() => {
+    if (voiceTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearInterval(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+    if (voiceStreamRef.current) {
+      voiceStreamRef.current.getTracks().forEach((track) => track.stop());
+      voiceStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+  }, []);
 
+  const startVoiceRecording = async () => {
+    if (isRecordingVoice || sending) return;
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== 'function' ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      setErrorMsg('Enregistrement vocal non supporté sur cet appareil ou navigateur.');
+      return;
+    }
+
+    try {
+      setErrorMsg('');
+      setRecordedVoiceFile(null);
+      voiceSendAfterStopRef.current = false;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+      voiceChunksRef.current = [];
+
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+      let chosenMime = '';
+      for (const mime of preferredTypes) {
+        if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mime)) {
+          chosenMime = mime;
+          break;
+        }
+      }
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (ev: BlobEvent) => {
+        if (ev.data && ev.data.size > 0) {
+          voiceChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const finalMime = recorder.mimeType || chosenMime || 'audio/webm';
+        const ext = finalMime.includes('mp4') || finalMime.includes('m4a')
+          ? 'm4a'
+          : finalMime.includes('ogg')
+          ? 'ogg'
+          : 'webm';
+        const blob = new Blob(voiceChunksRef.current, { type: finalMime });
+        cleanupVoiceStream();
+        setIsRecordingVoice(false);
+        if (blob.size > 0) {
+          const fileObj = new File([blob], `voice-${Date.now()}.${ext}`, { type: finalMime });
+          setRecordedVoiceFile(fileObj);
+          if (voiceSendAfterStopRef.current) {
+            voiceSendAfterStopRef.current = false;
+            void sendMessageNow(fileObj);
+          }
+        } else {
+          voiceSendAfterStopRef.current = false;
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      setVoiceSeconds(0);
+      setIsRecordingVoice(true);
+      recorder.start();
+      voiceTimerRef.current = window.setInterval(() => {
+        setVoiceSeconds((prev) => prev + 1);
+      }, 1000);
+    } catch {
+      cleanupVoiceStream();
+      setIsRecordingVoice(false);
+      setErrorMsg("Impossible d'accéder au microphone. Vérifiez l'autorisation.");
+    }
+  };
+
+  const stopVoiceRecording = (shouldSend: boolean) => {
+    voiceSendAfterStopRef.current = shouldSend;
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        cleanupVoiceStream();
+        setIsRecordingVoice(false);
+      }
+    } else {
+      cleanupVoiceStream();
+      setIsRecordingVoice(false);
+    }
+  };
+
+  const sendMessageNow = async (overrideVoice?: File | null) => {
+    const clean = text.trim();
+    const activeAttachment = overrideVoice ?? recordedVoiceFile ?? selectedFile;
+    if ((!clean && !activeAttachment) || sending) return;
     const targetSalonId = currentSalon.id;
     setSending(true);
     setErrorMsg('');
@@ -1183,13 +1294,13 @@ export default function SalonPage() {
 
       let finalContent = clean;
 
-      if (selectedFile) {
-        const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      if (activeAttachment) {
+        const safeName = activeAttachment.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         const filePath = `${targetSalonId}/${Date.now()}-${safeName}`;
 
         const { error: uploadErr } = await supabase.storage
           .from('chat_media')
-          .upload(filePath, selectedFile, {
+          .upload(filePath, activeAttachment, {
             cacheControl: '3600',
             upsert: false,
           });
@@ -1205,8 +1316,8 @@ export default function SalonPage() {
 
         const fileUrl = publicUrlData?.publicUrl || '';
         const fileLine = fileUrl
-          ? `📎 ${selectedFile.name} : ${fileUrl}`
-          : `📎 ${selectedFile.name}`;
+          ? `🎤 ${activeAttachment.name} : ${fileUrl}`
+          : `🎤 ${activeAttachment.name}`;
 
         finalContent = clean ? `${clean}\n${fileLine}` : fileLine;
       }
@@ -1274,8 +1385,8 @@ export default function SalonPage() {
 
       setText('');
       setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      shouldStickToBottomRef.current = true;
+      setRecordedVoiceFile(null);
+      setVoiceSeconds(0);
 
       if (insertedRow) {
         setRows((prev) => {
@@ -1761,14 +1872,69 @@ export default function SalonPage() {
           )}
         </div>
 
+        {recordedVoiceFile && !isRecordingVoice && (
+          <div className="bg-[#f8fafc] border-t border-gray-300 px-3 py-2 flex items-center justify-between gap-2 text-xs text-gray-800 shrink-0">
+            <span className="truncate font-medium flex items-center gap-1.5">
+              <Mic className="w-3.5 h-3.5 text-[#0284c7] shrink-0" />
+              <span>Message vocal prêt ({recordedVoiceFile.name})</span>
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void sendMessageNow(recordedVoiceFile)}
+                disabled={sending}
+                className="px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer"
+              >
+                Envoyer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecordedVoiceFile(null);
+                  setVoiceSeconds(0);
+                }}
+                className="p-1 rounded-full hover:bg-gray-200 text-gray-600 cursor-pointer"
+                title="Supprimer le vocal"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+        {isRecordingVoice && (
+          <div className="bg-rose-50 border-t border-rose-200 px-3 py-2 flex items-center justify-between gap-2 text-xs text-rose-800 shrink-0">
+            <span className="font-semibold flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse" />
+              <span>Enregistrement vocal... {String(Math.floor(voiceSeconds / 60)).padStart(2, '0')}:{String(voiceSeconds % 60).padStart(2, '0')}</span>
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => stopVoiceRecording(false)}
+                className="px-2 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 text-[11px] font-bold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => stopVoiceRecording(true)}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer flex items-center gap-1"
+              >
+                <Square className="w-3 h-3" />
+                <span>Envoyer</span>
+              </button>
+            </div>
+          </div>
+        )}
         {selectedFile && (
           <div className="bg-[#f8fafc] border-t border-gray-300 px-3 py-2 flex items-center justify-between gap-2 text-xs text-gray-800 shrink-0">
             <span className="truncate font-medium">📎 {selectedFile.name}</span>
             <button
               type="button"
               onClick={() => {
-                setSelectedFile(null);
-                if (fileInputRef.current) fileInputRef.current.value = '';
+      setSelectedFile(null);
+      setRecordedVoiceFile(null);
+      setVoiceSeconds(0);
               }}
               className="p-1 rounded-full hover:bg-gray-200 text-gray-600 cursor-pointer shrink-0"
               title="Retirer le fichier"
@@ -1813,15 +1979,36 @@ export default function SalonPage() {
             placeholder={`Écrire dans ${currentSalon.name}...`}
             className="min-w-0 flex-1 bg-white border border-gray-300 rounded-2xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:border-[#0284c7]"
           />
-          <button
-            type="button"
-            onClick={() => void sendMessageNow()}
-            disabled={sending}
-            className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
-            title="Envoyer"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+          {isRecordingVoice ? (
+            <button
+              type="button"
+              onClick={() => stopVoiceRecording(true)}
+              className="w-10 h-10 bg-rose-600 hover:bg-rose-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
+              title="Arrêter et envoyer le vocal"
+            >
+              <Square className="w-4 h-4" />
+            </button>
+          ) : text.trim().length > 0 || selectedFile || recordedVoiceFile ? (
+            <button
+              type="button"
+              onClick={() => void sendMessageNow()}
+              disabled={sending}
+              className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
+              title="Envoyer"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void startVoiceRecording()}
+              disabled={sending}
+              className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
+              title="Enregistrer un message vocal"
+            >
+              <Mic className="w-4 h-4" />
+            </button>
+          )}
         </form>
       </div>
     </main>
