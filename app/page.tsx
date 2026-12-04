@@ -255,16 +255,22 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [audioError, setAudioError] = useState<string | null>(null);
   const title = extractAudioTitle(src);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    setAudioError(null);
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
 
     const onLoadedMetadata = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setDuration(audio.duration);
       }
+      setAudioError(null);
     };
 
     const onTimeUpdate = () => {
@@ -280,6 +286,11 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
       setIsPlaying(false);
     };
 
+    const onError = () => {
+      setIsPlaying(false);
+      setAudioError('Format audio non lisible sur cet appareil.');
+    };
+
     const onAnotherMediaPlay = (ev: Event) => {
       const custom = ev as CustomEvent<{ activeSrc: string }>;
       if (custom.detail?.activeSrc !== src && !audio.paused) {
@@ -292,6 +303,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('pause', onPause);
+    audio.addEventListener('error', onError);
     window.addEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
 
     return () => {
@@ -300,6 +312,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('error', onError);
       window.removeEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
     };
   }, [src]);
@@ -314,15 +327,20 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
       return;
     }
 
+    setAudioError(null);
     window.dispatchEvent(
       new CustomEvent(MEDIA_ACTIVE_EVENT, { detail: { activeSrc: src } })
     );
 
     try {
+      if (audio.readyState === 0) {
+        audio.load();
+      }
       await audio.play();
       setIsPlaying(true);
     } catch {
       setIsPlaying(false);
+      setAudioError('Lecture impossible ici (vérifiez le volume ou ouvrez le fichier).');
     }
   };
 
@@ -340,7 +358,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
 
   return (
     <div className="mt-1.5 bg-[#f0f2f5] rounded-xl px-2.5 py-2 border border-gray-200/90 max-w-full">
-      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
+      <audio ref={audioRef} src={src} preload="metadata" playsInline className="hidden" />
 
       <div className="flex items-center gap-2.5">
         <button
@@ -357,8 +375,9 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
         </button>
 
         <div className="flex-1 min-w-0">
-          <p className="text-[11px] font-semibold text-gray-800 truncate mb-1">
-            {title}
+          <p className="text-[11px] font-semibold text-gray-800 truncate mb-1 flex items-center gap-1">
+            <Mic className="w-3.5 h-3.5 text-[#0284c7] shrink-0" />
+            <span className="truncate">{title}</span>
           </p>
           <div className="relative flex items-center h-3.5">
             <div className="w-full h-1.5 bg-gray-300 rounded-full overflow-hidden">
@@ -380,13 +399,28 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
           </div>
           <div className="flex items-center justify-between text-[10px] text-gray-500 tabular-nums mt-0.5">
             <span>{formatAudioClock(currentTime)}</span>
-            <span>{duration > 0 ? formatAudioClock(duration) : '0:00'}</span>
+            <span>{duration > 0 ? formatAudioClock(duration) : 'Vocal'}</span>
           </div>
         </div>
       </div>
+
+      {audioError && (
+        <div className="mt-1.5 text-[10px] text-rose-700 flex items-center justify-between gap-2">
+          <span>{audioError}</span>
+          <a
+            href={src}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline font-semibold text-[#0284c7] shrink-0"
+          >
+            Ouvrir
+          </a>
+        </div>
+      )}
     </div>
   );
 }
+
 
 function WhatsAppVideoBubblePlayer({ src }: { src: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
