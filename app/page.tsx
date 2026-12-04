@@ -39,7 +39,7 @@ const SENDER_CANDIDATES = [
 ];
 const DATE_CANDIDATES = ['created_at', 'créer_à', 'cree_a', 'créé_à', 'date'];
 
-const AUDIO_EXT_REGEX = /\.(mp3|m4a|ogg|oga|wav|aac|opus)(?:$|[?#])/i;
+const AUDIO_EXT_REGEX = /\.(mp3|m4a|ogg|oga|wav|aac|opus|webm)(?:$|[?#])/i;
 const VIDEO_EXT_REGEX = /\.(mp4|mov|webm|m4v|3gp|mkv|avi)(?:$|[?#])/i;
 const MEDIA_ACTIVE_EVENT = 'nkeuya-media-active';
 
