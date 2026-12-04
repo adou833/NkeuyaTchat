@@ -1373,9 +1373,6 @@ export default function SalonPage() {
     const rec = mediaRecorderRef.current;
     if (rec && rec.state !== "inactive") {
       try {
-        if (typeof rec.requestData === "function") {
-          rec.requestData();
-        }
         rec.stop();
       } catch {
         cleanupVoiceStream();
@@ -2129,4 +2126,5 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
