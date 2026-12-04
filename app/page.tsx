@@ -471,6 +471,42 @@ export default function SalonPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [activeDoc, setActiveDoc] = useState<DocumentAttachment | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
+  const [unreadBySalon, setUnreadBySalon] = useState<Record<string, number>>({});
+
+  const playNkeuyaAlert = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(587.33, now);
+        osc1.frequency.setValueAtTime(880, now + 0.11);
+        gain1.gain.setValueAtTime(0.001, now);
+        gain1.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+        gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+        osc1.connect(gain1);
+        gain1.connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.3);
+        setTimeout(() => {
+          void ctx.close().catch(() => {});
+        }, 450);
+      }
+    } catch {
+      // ignorer si audio bloque par le navigateur
+    }
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([120, 60, 120]);
+      }
+    } catch {
+      // ignorer si vibration non supportee
+    }
+  }, []);
   const [downloadingDocUrl, setDownloadingDocUrl] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -881,6 +917,12 @@ export default function SalonPage() {
     }
 
     void loadMessages(currentSalon.id);
+    setUnreadBySalon((prev) => {
+      if (!prev[currentSalon.id]) return prev;
+      const next = { ...prev };
+      delete next[currentSalon.id];
+      return next;
+    });
   }, [currentUser, currentSalon.id, loadMessages]);
 
   useEffect(() => {
@@ -996,6 +1038,62 @@ export default function SalonPage() {
       void supabase.removeChannel(channel);
     };
   }, [currentUser, currentSalon.id, dateCol, senderCol, textCol]);
+
+  useEffect(() => {
+    if (!currentUser || allowedSalons.length === 0) return;
+    const allowedSet = new Set(allowedSalons.map((s) => String(s).trim().toLowerCase()));
+    const activeSenderKey = senderCol || 'expediteur';
+    const activeTextKey = textCol || 'contenu';
+    const meNorm = currentUser.trim().toLowerCase();
+
+    const notifChannel = supabase
+      .channel('nkeuya-salon-alerts-' + encodeURIComponent(meNorm))
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+        },
+        (payload) => {
+          const row = payload.new as GenericRow | undefined;
+          if (!row) return;
+          const msgSalon = String(row.salon ?? '').trim();
+          if (!msgSalon || !allowedSet.has(msgSalon.toLowerCase())) return;
+
+          const rawSender = row[activeSenderKey] ?? row.expediteur ?? row.sender ?? '';
+          const senderName = String(rawSender).trim();
+          if (senderName && senderName.toLowerCase() === meNorm) return;
+
+          const rawBody = row[activeTextKey] ?? row.contenu ?? row.message ?? '';
+          const hasContent = String(rawBody).trim().length > 0;
+          if (!hasContent) return;
+
+          const isViewingThisSalon =
+            msgSalon.toLowerCase() === currentSalon.id.toLowerCase() &&
+            (typeof document === 'undefined' || document.visibilityState === 'visible');
+
+          if (!isViewingThisSalon) {
+            setUnreadBySalon((prev) => ({
+              ...prev,
+              [msgSalon]: (prev[msgSalon] ?? 0) + 1,
+            }));
+            playNkeuyaAlert();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(notifChannel);
+    };
+  }, [currentUser, allowedSalons, currentSalon.id, senderCol, textCol, playNkeuyaAlert]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const totalUnread = Object.values(unreadBySalon).reduce((acc, n) => acc + (n || 0), 0);
+    document.title = totalUnread > 0 ? '(' + String(totalUnread) + ') NkeuyaTchat' : 'NkeuyaTchat';
+  }, [unreadBySalon]);
 
   const handleMessagesScroll = () => {
     const el = messagesContainerRef.current;
@@ -1479,17 +1577,23 @@ export default function SalonPage() {
         >
           {visibleSalons.map((salon) => {
             const active = salon.id === currentSalon.id;
+            const unreadCount = unreadBySalon[salon.id] ?? 0;
             return (
               <button
                 key={salon.id}
                 type="button"
                 onClick={() => handleOpenSalon(salon.id)}
-                className={`flex flex-col items-center shrink-0 cursor-pointer w-16 rounded-xl py-1 ${
+                className={`relative flex flex-col items-center shrink-0 cursor-pointer w-16 rounded-xl py-1 ${
                   active ? 'bg-sky-100 border border-[#0284c7]' : ''
                 }`}
               >
-                <div className="w-11 h-11 rounded-full bg-white border border-gray-200 flex items-center justify-center text-lg">
-                  {salon.icon}
+                <div className="relative w-11 h-11 rounded-full bg-white border border-gray-200 flex items-center justify-center text-lg">
+                  <span>{salon.icon}</span>
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow">
+                      {unreadCount}
+                    </span>
+                  )}
                 </div>
                 <span className="text-xs text-gray-800 font-semibold text-center mt-1 truncate w-full">
                   {salon.name}
