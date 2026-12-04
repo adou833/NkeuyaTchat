@@ -1254,22 +1254,28 @@ export default function SalonPage() {
   const sendMessageRef = useRef<((overrideVoice?: File | null) => Promise<void>) | null>(null);
 
   useEffect(() => {
-    if (!isRecordingVoice) {
+    if (!isRecordingVoice || typeof window === "undefined") {
       if (voiceTimerRef.current !== null && typeof window !== "undefined") {
-        window.clearInterval(voiceTimerRef.current);
+        window.cancelAnimationFrame(voiceTimerRef.current);
         voiceTimerRef.current = null;
       }
       return;
     }
     const startedAt = Date.now();
+    let lastRenderedSec = 0;
     setVoiceSeconds(0);
-    const intervalId = window.setInterval(() => {
-      setVoiceSeconds(Math.floor((Date.now() - startedAt) / 1000));
-    }, 250);
-    voiceTimerRef.current = intervalId;
+    const tick = () => {
+      const elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
+      if (elapsedSec !== lastRenderedSec) {
+        lastRenderedSec = elapsedSec;
+        setVoiceSeconds(elapsedSec);
+      }
+      voiceTimerRef.current = window.requestAnimationFrame(tick);
+    };
+    voiceTimerRef.current = window.requestAnimationFrame(tick);
     return () => {
-      window.clearInterval(intervalId);
-      if (voiceTimerRef.current === intervalId) {
+      if (voiceTimerRef.current !== null) {
+        window.cancelAnimationFrame(voiceTimerRef.current);
         voiceTimerRef.current = null;
       }
     };
@@ -1277,7 +1283,7 @@ export default function SalonPage() {
 
   const cleanupVoiceStream = useCallback(() => {
     if (voiceTimerRef.current !== null && typeof window !== "undefined") {
-      window.clearInterval(voiceTimerRef.current);
+      window.cancelAnimationFrame(voiceTimerRef.current);
       voiceTimerRef.current = null;
     }
     if (voiceStreamRef.current) {
@@ -2147,6 +2153,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
