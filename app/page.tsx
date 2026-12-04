@@ -1285,7 +1285,7 @@ export default function SalonPage() {
       setVoiceSeconds(0);
       setIsRecordingVoice(true);
       if (voiceTimerRef.current !== null) { window.clearInterval(voiceTimerRef.current); voiceTimerRef.current = null; }
-      voiceTimerRef.current = window.setInterval(() => { setVoiceSeconds((prev) => prev + 1); }, 1000);
+      const voiceStartedAt = Date.now(); voiceTimerRef.current = window.setInterval(() => { setVoiceSeconds(Math.floor((Date.now() - voiceStartedAt) / 1000)); }, 250);
 
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -2134,6 +2134,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
