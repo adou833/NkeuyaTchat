@@ -1433,11 +1433,11 @@ export default function SalonPage() {
             </button>
             <span className="text-xl shrink-0">{currentSalon.icon}</span>
             <div className="min-w-0">
-              <h1 className="font-bold text-base truncate">{currentSalon.name}</h1>
-              <p className="text-[11px] text-sky-100 truncate">
+              <h1 className="font-bold text-lg truncate">{currentSalon.name}</h1>
+              <p className="text-xs text-sky-100 truncate">
                 {currentUser}
               </p>
-              <p className="text-[10px] text-emerald-100 truncate">
+              <p className="text-xs text-emerald-100 truncate">
                 {onlineUsers.length > 0
                   ? 'En ligne (' + String(onlineUsers.length) + ') : ' + onlineUsers.join(', ')
                   : 'En ligne : ' + currentUser}
@@ -1491,7 +1491,7 @@ export default function SalonPage() {
                 <div className="w-11 h-11 rounded-full bg-white border border-gray-200 flex items-center justify-center text-lg">
                   {salon.icon}
                 </div>
-                <span className="text-[10px] text-gray-800 font-medium text-center mt-1 truncate w-full">
+                <span className="text-xs text-gray-800 font-semibold text-center mt-1 truncate w-full">
                   {salon.name}
                 </span>
               </button>
@@ -1522,21 +1522,53 @@ export default function SalonPage() {
               const { audioUrls, videoUrls, docAttachments, remainingText } =
                 parseMediaFromBody(bodyLabel);
 
+              const normalizeName = (v: string) => v.trim().toLowerCase();
+              const isOwnMessage =
+                Boolean(currentUser) &&
+                normalizeName(authorLabel) === normalizeName(currentUser);
+
+              const authorPalette = [
+                'text-[#0284c7]',
+                'text-purple-700',
+                'text-amber-700',
+                'text-emerald-700',
+                'text-rose-700',
+                'text-indigo-700',
+              ];
+              let paletteIdx = 0;
+              const normAuthor = normalizeName(authorLabel);
+              for (let c = 0; c < normAuthor.length; c += 1) {
+                paletteIdx = (paletteIdx + normAuthor.charCodeAt(c)) % authorPalette.length;
+              }
+              const otherAuthorColor = authorPalette[paletteIdx];
+
               return (
                 <div
                   key={rowKey}
-                  className="bg-white rounded-xl px-3.5 py-2.5 border border-gray-200/80 text-xs"
+                  className={
+                    isOwnMessage
+                      ? 'ml-auto max-w-[86%] bg-[#dcf8c6] rounded-2xl rounded-tr-sm px-3.5 py-2.5 border border-emerald-300/90 shadow-xs text-[15px] leading-snug'
+                      : 'mr-auto max-w-[86%] bg-white rounded-2xl rounded-tl-sm px-3.5 py-2.5 border border-gray-200/90 shadow-xs text-[15px] leading-snug'
+                  }
                 >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-bold text-[#0284c7]">{authorLabel}</p>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p
+                      className={
+                        isOwnMessage
+                          ? 'font-bold text-xs text-emerald-900'
+                          : 'font-bold text-xs ' + otherAuthorColor
+                      }
+                    >
+                      {isOwnMessage ? 'Moi (' + authorLabel + ')' : authorLabel}
+                    </p>
                     {timeLabel && (
-                      <span className="text-[10px] text-gray-500 shrink-0">
+                      <span className="text-[11px] text-gray-600 shrink-0">
                         {timeLabel}
                       </span>
                     )}
                   </div>
                   {remainingText && (
-                    <p className="text-gray-800 mt-0.5 whitespace-pre-wrap break-words">
+                    <p className="text-gray-900 mt-1 whitespace-pre-wrap break-words text-[15px] leading-snug">
                       {remainingText}
                     </p>
                   )}
@@ -1675,7 +1707,7 @@ export default function SalonPage() {
               }
             }}
             placeholder={`Écrire dans ${currentSalon.name}...`}
-            className="min-w-0 flex-1 bg-white border border-gray-300 rounded-2xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0284c7]"
+            className="min-w-0 flex-1 bg-white border border-gray-300 rounded-2xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:border-[#0284c7]"
           />
           <button
             type="button"
@@ -1691,3 +1723,4 @@ export default function SalonPage() {
     </main>
   );
 }
+
