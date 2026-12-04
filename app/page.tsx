@@ -1282,6 +1282,10 @@ export default function SalonPage() {
       setErrorMsg("");
       setRecordedVoiceFile(null);
       voiceSendAfterStopRef.current = false;
+      setVoiceSeconds(0);
+      setIsRecordingVoice(true);
+      if (voiceTimerRef.current !== null) { window.clearInterval(voiceTimerRef.current); voiceTimerRef.current = null; }
+      voiceTimerRef.current = window.setInterval(() => { setVoiceSeconds((prev) => prev + 1); }, 1000);
 
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -2113,7 +2117,7 @@ export default function SalonPage() {
               type="button"
               onClick={() => void sendMessageNow()}
               disabled={sending}
-              className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
+              className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0 touch-none select-none"
               title="Envoyer"
             >
               <Send className="w-4 h-4" />
@@ -2123,7 +2127,7 @@ export default function SalonPage() {
               type="button"
               onPointerDown={(e) => { e.preventDefault(); voicePendingReleaseRef.current = false; void startVoiceRecording(); }} onPointerUp={(e) => { e.preventDefault(); if (isRecordingVoice) { stopVoiceRecording(true); } else { voicePendingReleaseRef.current = true; } }} onPointerCancel={() => { if (isRecordingVoice) { stopVoiceRecording(true); } else { voicePendingReleaseRef.current = true; } }} onPointerLeave={() => { if (isRecordingVoice) { stopVoiceRecording(true); } }}
               disabled={sending}
-              className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
+              className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0 touch-none select-none"
               title="Enregistrer un message vocal"
             >
               <Mic className="w-4 h-4" />
@@ -2134,6 +2138,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
