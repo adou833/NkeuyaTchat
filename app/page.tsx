@@ -252,6 +252,8 @@ function parseMediaFromBody(body: string): {
 
 function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const [effectiveSrc, setEffectiveSrc] = useState(src);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -259,18 +261,36 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
   const title = extractAudioTitle(src);
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+    setEffectiveSrc(src);
     setAudioError(null);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+    };
+  }, [src]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.muted = false;
+    audio.volume = 1;
 
     const onLoadedMetadata = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setDuration(audio.duration);
       }
       setAudioError(null);
+    };
+
+    const onDurationChange = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setDuration(audio.duration);
+      }
     };
 
     const onTimeUpdate = () => {
@@ -288,7 +308,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
 
     const onError = () => {
       setIsPlaying(false);
-      setAudioError('Format audio non lisible sur cet appareil.');
+      setAudioError("Impossible de lire ce vocal directement.");
     };
 
     const onAnotherMediaPlay = (ev: Event) => {
@@ -299,23 +319,25 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
       }
     };
 
-    audio.addEventListener('loadedmetadata', onLoadedMetadata);
-    audio.addEventListener('timeupdate', onTimeUpdate);
-    audio.addEventListener('ended', onEnded);
-    audio.addEventListener('pause', onPause);
-    audio.addEventListener('error', onError);
+    audio.addEventListener("loadedmetadata", onLoadedMetadata);
+    audio.addEventListener("durationchange", onDurationChange);
+    audio.addEventListener("timeupdate", onTimeUpdate);
+    audio.addEventListener("ended", onEnded);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("error", onError);
     window.addEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
 
     return () => {
       audio.pause();
-      audio.removeEventListener('loadedmetadata', onLoadedMetadata);
-      audio.removeEventListener('timeupdate', onTimeUpdate);
-      audio.removeEventListener('ended', onEnded);
-      audio.removeEventListener('pause', onPause);
-      audio.removeEventListener('error', onError);
+      audio.removeEventListener("loadedmetadata", onLoadedMetadata);
+      audio.removeEventListener("durationchange", onDurationChange);
+      audio.removeEventListener("timeupdate", onTimeUpdate);
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("error", onError);
       window.removeEventListener(MEDIA_ACTIVE_EVENT, onAnotherMediaPlay as EventListener);
     };
-  }, [src]);
+  }, [effectiveSrc, src]);
 
   const handleTogglePlay = async () => {
     const audio = audioRef.current;
@@ -328,6 +350,8 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
     }
 
     setAudioError(null);
+    audio.muted = false;
+    audio.volume = 1;
     window.dispatchEvent(
       new CustomEvent(MEDIA_ACTIVE_EVENT, { detail: { activeSrc: src } })
     );
@@ -339,8 +363,29 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
       await audio.play();
       setIsPlaying(true);
     } catch {
-      setIsPlaying(false);
-      setAudioError('Lecture impossible ici (vérifiez le volume ou ouvrez le fichier).');
+      try {
+        const res = await fetch(src);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rawBlob = await res.blob();
+        if (rawBlob.size < 400) {
+          setAudioError("Fichier vocal vide (micro silencieux lors de l'enregistrement).");
+          setIsPlaying(false);
+          return;
+        }
+        const cleanType = rawBlob.type ? rawBlob.type.split(";")[0] : "audio/webm";
+        const typedBlob = new Blob([rawBlob], { type: cleanType });
+        if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+        const localUrl = URL.createObjectURL(typedBlob);
+        blobUrlRef.current = localUrl;
+        setEffectiveSrc(localUrl);
+        audio.src = localUrl;
+        audio.load();
+        await audio.play();
+        setIsPlaying(true);
+      } catch {
+        setIsPlaying(false);
+        setAudioError("Lecture audio bloquée sur cet appareil.");
+      }
     }
   };
 
@@ -358,13 +403,13 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
 
   return (
     <div className="mt-1.5 bg-[#f0f2f5] rounded-xl px-2.5 py-2 border border-gray-200/90 max-w-full">
-      <audio ref={audioRef} src={src} preload="metadata" playsInline className="hidden" />
+      <audio ref={audioRef} src={effectiveSrc} preload="auto" playsInline className="hidden" />
 
       <div className="flex items-center gap-2.5">
         <button
           type="button"
           onClick={() => void handleTogglePlay()}
-          aria-label={isPlaying ? 'Pause' : 'Lecture'}
+          aria-label={isPlaying ? "Pause" : "Lecture"}
           className="w-8 h-8 rounded-full bg-[#0284c7] hover:bg-sky-700 text-white flex items-center justify-center shrink-0 cursor-pointer transition active:scale-95"
         >
           {isPlaying ? (
@@ -399,7 +444,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
           </div>
           <div className="flex items-center justify-between text-[10px] text-gray-500 tabular-nums mt-0.5">
             <span>{formatAudioClock(currentTime)}</span>
-            <span>{duration > 0 ? formatAudioClock(duration) : 'Vocal'}</span>
+            <span>{duration > 0 ? formatAudioClock(duration) : "Vocal"}</span>
           </div>
         </div>
       </div>
@@ -1205,8 +1250,10 @@ export default function SalonPage() {
     }
   };
 
+  const sendMessageRef = useRef<((overrideVoice?: File | null) => Promise<void>) | null>(null);
+
   const cleanupVoiceStream = useCallback(() => {
-    if (voiceTimerRef.current !== null && typeof window !== 'undefined') {
+    if (voiceTimerRef.current !== null && typeof window !== "undefined") {
       window.clearInterval(voiceTimerRef.current);
       voiceTimerRef.current = null;
     }
@@ -1220,27 +1267,45 @@ export default function SalonPage() {
   const startVoiceRecording = async () => {
     if (isRecordingVoice || sending) return;
     if (
-      typeof navigator === 'undefined' ||
+      typeof navigator === "undefined" ||
       !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== 'function' ||
-      typeof MediaRecorder === 'undefined'
+      typeof navigator.mediaDevices.getUserMedia !== "function" ||
+      typeof MediaRecorder === "undefined"
     ) {
-      setErrorMsg('Enregistrement vocal non supporté sur cet appareil ou navigateur.');
+      setErrorMsg("Enregistrement vocal non supporté sur cet appareil ou navigateur.");
       return;
     }
 
     try {
-      setErrorMsg('');
+      setErrorMsg("");
       setRecordedVoiceFile(null);
       voiceSendAfterStopRef.current = false;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+
+      const audioTracks = stream.getAudioTracks();
+      if (!audioTracks || audioTracks.length === 0) {
+        stream.getTracks().forEach((t) => t.stop());
+        setErrorMsg("Aucun microphone actif détecté.");
+        return;
+      }
+      audioTracks.forEach((t) => {
+        t.enabled = true;
+      });
+
       voiceStreamRef.current = stream;
       voiceChunksRef.current = [];
 
-      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-      let chosenMime = '';
+      const preferredTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      let chosenMime = "";
       for (const mime of preferredTypes) {
-        if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mime)) {
+        if (typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(mime)) {
           chosenMime = mime;
           break;
         }
@@ -1257,31 +1322,42 @@ export default function SalonPage() {
       };
 
       recorder.onstop = () => {
-        const finalMime = recorder.mimeType || chosenMime || 'audio/webm';
-        const ext = finalMime.includes('mp4') || finalMime.includes('m4a')
-          ? 'm4a'
-          : finalMime.includes('ogg')
-          ? 'ogg'
-          : 'webm';
-        const blob = new Blob(voiceChunksRef.current, { type: finalMime });
+        const rawMime = recorder.mimeType || chosenMime || "audio/webm";
+        const cleanMime = rawMime.split(";")[0] || "audio/webm";
+        const ext = cleanMime.includes("mp4") || cleanMime.includes("m4a")
+          ? "m4a"
+          : cleanMime.includes("ogg")
+          ? "ogg"
+          : "webm";
+        const blob = new Blob(voiceChunksRef.current, { type: cleanMime });
+        const shouldSendNow = voiceSendAfterStopRef.current;
+        voiceSendAfterStopRef.current = false;
         cleanupVoiceStream();
         setIsRecordingVoice(false);
-        if (blob.size > 0) {
-          const fileObj = new File([blob], `voice-${Date.now()}.${ext}`, { type: finalMime });
-          setRecordedVoiceFile(fileObj);
-          if (voiceSendAfterStopRef.current) {
-            voiceSendAfterStopRef.current = false;
-            void sendMessageNow(fileObj);
-          }
+        setVoiceSeconds(0);
+
+        if (!shouldSendNow) {
+          setRecordedVoiceFile(null);
+          return;
+        }
+
+        if (blob.size < 400) {
+          setErrorMsg("Aucun son capté par le micro. Parlez plus près ou vérifiez le micro.");
+          return;
+        }
+
+        const fileObj = new File([blob], `voice-${Date.now()}.${ext}`, { type: cleanMime });
+        if (sendMessageRef.current) {
+          void sendMessageRef.current(fileObj);
         } else {
-          voiceSendAfterStopRef.current = false;
+          setRecordedVoiceFile(fileObj);
         }
       };
 
       mediaRecorderRef.current = recorder;
       setVoiceSeconds(0);
       setIsRecordingVoice(true);
-      recorder.start();
+      recorder.start(250);
       voiceTimerRef.current = window.setInterval(() => {
         setVoiceSeconds((prev) => prev + 1);
       }, 1000);
@@ -1295,8 +1371,11 @@ export default function SalonPage() {
   const stopVoiceRecording = (shouldSend: boolean) => {
     voiceSendAfterStopRef.current = shouldSend;
     const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== 'inactive') {
+    if (rec && rec.state !== "inactive") {
       try {
+        if (typeof rec.requestData === "function") {
+          rec.requestData();
+        }
         rec.stop();
       } catch {
         cleanupVoiceStream();
@@ -1307,6 +1386,7 @@ export default function SalonPage() {
       setIsRecordingVoice(false);
     }
   };
+
 
   const sendMessageNow = async (overrideVoice?: File | null) => {
     const clean = text.trim();
@@ -1336,6 +1416,7 @@ export default function SalonPage() {
           .from('chat_media')
           .upload(filePath, activeAttachment, {
             cacheControl: '3600',
+            contentType: activeAttachment.type || undefined,
             upsert: false,
           });
 
