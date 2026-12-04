@@ -1262,7 +1262,8 @@ export default function SalonPage() {
       voiceStreamRef.current = null;
     }
     mediaRecorderRef.current = null;
-  }, []);
+  
+    voicePendingReleaseRef.current = false;}, []);
 
   const startVoiceRecording = async () => {
     if (isRecordingVoice || sending) return;
@@ -1361,6 +1362,11 @@ export default function SalonPage() {
       voiceTimerRef.current = window.setInterval(() => {
         setVoiceSeconds((prev) => prev + 1);
       }, 1000);
+      if (voicePendingReleaseRef.current) {
+        voicePendingReleaseRef.current = false;
+        voiceSendAfterStopRef.current = true;
+        recorder.stop();
+      }
     } catch {
       cleanupVoiceStream();
       setIsRecordingVoice(false);
@@ -1372,6 +1378,7 @@ export default function SalonPage() {
     voiceSendAfterStopRef.current = shouldSend;
     const rec = mediaRecorderRef.current;
     if (rec && rec.state !== "inactive") {
+      voicePendingReleaseRef.current = false;
       try {
         rec.stop();
       } catch {
@@ -2113,7 +2120,7 @@ export default function SalonPage() {
           ) : (
             <button
               type="button"
-              onClick={() => void startVoiceRecording()}
+              onPointerDown={(e) => { e.preventDefault(); voicePendingReleaseRef.current = false; void startVoiceRecording(); }} onPointerUp={(e) => { e.preventDefault(); if (isRecordingVoice) { stopVoiceRecording(true); } else { voicePendingReleaseRef.current = true; } }} onPointerCancel={() => { if (isRecordingVoice) { stopVoiceRecording(true); } else { voicePendingReleaseRef.current = true; } }} onPointerLeave={() => { if (isRecordingVoice) { stopVoiceRecording(true); } }}
               disabled={sending}
               className="w-10 h-10 bg-[#0284c7] hover:bg-sky-700 text-white rounded-full flex items-center justify-center cursor-pointer shrink-0"
               title="Enregistrer un message vocal"
@@ -2126,5 +2133,6 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
