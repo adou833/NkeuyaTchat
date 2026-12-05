@@ -61,7 +61,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
   const localStreamRef = useRef<MediaStream | null>(null);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const remoteAudioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
-  const disconnectTimersRef = useRef<Map<string, number>>(new Map());
+  const ringAudioCtxRef = useRef<AudioContext | null>(null);
   const signalChannelRef = useRef<RealtimeChannel | null>(null);
   const channelSubscribedRef = useRef<boolean>(false);
   const callPhaseRef = useRef<CallPhase>("idle");
@@ -85,62 +85,77 @@ export function useAudioCall(currentUser: string, salonId: string) {
     incomingCallRef.current = incomingCall;
   }, [incomingCall]);
 
+  const stopRingtone = useCallback(() => {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate(0);
+      } catch {
+        // Ignorer
+      }
+    }
+  }, []);
+
   const playRingtonePulse = useCallback(() => {
     if (typeof window === "undefined") return;
     try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        try {
+          navigator.vibrate([220, 120, 220]);
+        } catch {
+          // Ignorer si non supporté
+        }
+      }
+
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const now = ctx.currentTime;
 
+      if (!ringAudioCtxRef.current || ringAudioCtxRef.current.state === "closed") {
+        ringAudioCtxRef.current = new AudioCtx();
+      }
+      const ctx = ringAudioCtxRef.current;
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
+
+      const now = ctx.currentTime + 0.02;
       const makeBeep = (startOffset: number, freq: number) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = "sine";
+        osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, now + startOffset);
         gain.gain.setValueAtTime(0.001, now + startOffset);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + startOffset + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + 0.28);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + startOffset + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + 0.34);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + startOffset);
-        osc.stop(now + startOffset + 0.3);
+        osc.stop(now + startOffset + 0.36);
       };
 
-      makeBeep(0, 740);
-      makeBeep(0.35, 880);
-
-      window.setTimeout(() => {
-        void ctx.close().catch(() => {});
-      }, 900);
+      makeBeep(0, 784);
+      makeBeep(0.38, 988);
     } catch {
-      // Ignorer si le navigateur bloque l'audio avant interaction
+      // Ignorer si bloqué par le navigateur
     }
   }, []);
 
   // Sonnerie répétée tant qu'un appel entrant est affiché
   useEffect(() => {
     if (callPhase !== "incoming" || !incomingCall || typeof window === "undefined") {
+      stopRingtone();
       return;
     }
     playRingtonePulse();
     const intervalId = window.setInterval(() => {
       playRingtonePulse();
-    }, 2200);
+    }, 2000);
     return () => {
       window.clearInterval(intervalId);
+      stopRingtone();
     };
-  }, [callPhase, incomingCall, playRingtonePulse]);
-
-  const clearDisconnectTimer = useCallback((key: string) => {
-    const timerId = disconnectTimersRef.current.get(key);
-    if (typeof timerId === "number" && typeof window !== "undefined") {
-      window.clearTimeout(timerId);
-    }
-    disconnectTimersRef.current.delete(key);
-  }, []);
+  }, [callPhase, incomingCall, playRingtonePulse, stopRingtone]);
 
   const attachRemoteAudio = useCallback((peerName: string, stream: MediaStream) => {
     const key = normalizeId(peerName);
@@ -159,37 +174,27 @@ export function useAudioCall(currentUser: string, salonId: string) {
     }
   }, []);
 
-  const cleanupPeer = useCallback(
-    (peerName: string) => {
-      const key = normalizeId(peerName);
-      clearDisconnectTimer(key);
-      const pc = peerConnectionsRef.current.get(key);
-      if (pc) {
-        try {
-          pc.close();
-        } catch {
-          // Ignorer erreur de fermeture
-        }
-        peerConnectionsRef.current.delete(key);
+  const cleanupPeer = useCallback((peerName: string) => {
+    const key = normalizeId(peerName);
+    const pc = peerConnectionsRef.current.get(key);
+    if (pc) {
+      try {
+        pc.close();
+      } catch {
+        // Ignorer erreur de fermeture
       }
-      const audioEl = remoteAudioElsRef.current.get(key);
-      if (audioEl) {
-        audioEl.srcObject = null;
-        remoteAudioElsRef.current.delete(key);
-      }
-      setRemotePeers((prev) => prev.filter((p) => normalizeId(p) !== key));
-    },
-    [clearDisconnectTimer]
-  );
+      peerConnectionsRef.current.delete(key);
+    }
+    const audioEl = remoteAudioElsRef.current.get(key);
+    if (audioEl) {
+      audioEl.srcObject = null;
+      remoteAudioElsRef.current.delete(key);
+    }
+    setRemotePeers((prev) => prev.filter((p) => normalizeId(p) !== key));
+  }, []);
 
   const cleanupAllCallResources = useCallback(() => {
-    disconnectTimersRef.current.forEach((timerId) => {
-      if (typeof window !== "undefined") {
-        window.clearTimeout(timerId);
-      }
-    });
-    disconnectTimersRef.current.clear();
-
+    stopRingtone();
     peerConnectionsRef.current.forEach((pc) => {
       try {
         pc.close();
@@ -215,7 +220,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
     setIsMuted(false);
     setCallDurationSec(0);
     setCallPhase("idle");
-  }, []);
+  }, [stopRingtone]);
 
   const sendSignal = useCallback(async (payload: SignalPayload) => {
     const activeChannel = signalChannelRef.current;
@@ -291,7 +296,6 @@ export function useAudioCall(currentUser: string, salonId: string) {
       });
 
       pc.ontrack = (event) => {
-        clearDisconnectTimer(key);
         const remoteStream = event.streams?.[0];
         if (remoteStream) {
           attachRemoteAudio(peerName, remoteStream);
@@ -315,48 +319,17 @@ export function useAudioCall(currentUser: string, salonId: string) {
         }
       };
 
+      // Ne pas couper l'appel sur des fluctuations réseau WebRTC côté pair
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "connected") {
-          clearDisconnectTimer(key);
-          return;
-        }
-
-        // Ne pas raccrocher immédiatement sur "disconnected" (fréquent en 4G/5G)
-        if (pc.connectionState === "failed" || pc.connectionState === "closed") {
-          if (disconnectTimersRef.current.has(key) || typeof window === "undefined") {
-            return;
-          }
-          const timerId = window.setTimeout(() => {
-            disconnectTimersRef.current.delete(key);
-            const currentPc = peerConnectionsRef.current.get(key);
-            if (
-              currentPc &&
-              (currentPc.connectionState === "failed" || currentPc.connectionState === "closed")
-            ) {
-              cleanupPeer(peerName);
-              if (peerConnectionsRef.current.size === 0 && callPhaseRef.current === "connected") {
-                setCallError("Connexion audio interrompue.");
-                cleanupAllCallResources();
-              }
-            }
-          }, 5000);
-          disconnectTimersRef.current.set(key, timerId);
+        if (pc.connectionState === "closed") {
+          cleanupPeer(peerName);
         }
       };
 
       peerConnectionsRef.current.set(key, pc);
       return pc;
     },
-    [
-      attachRemoteAudio,
-      cleanupAllCallResources,
-      cleanupPeer,
-      clearDisconnectTimer,
-      currentUser,
-      ensureLocalAudioStream,
-      salonId,
-      sendSignal,
-    ]
+    [attachRemoteAudio, cleanupPeer, currentUser, ensureLocalAudioStream, salonId, sendSignal]
   );
 
   // Chronomètre actif pendant un appel connecté
@@ -520,6 +493,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
   );
 
   const acceptIncomingCall = useCallback(async () => {
+    stopRingtone();
     const incoming = incomingCallRef.current;
     const cleanMe = currentUser.trim();
     if (!incoming || !cleanMe) return;
@@ -552,9 +526,10 @@ export function useAudioCall(currentUser: string, salonId: string) {
       salonId: incoming.salonId,
       answer,
     });
-  }, [cleanupAllCallResources, createPeerConnection, currentUser, sendSignal]);
+  }, [cleanupAllCallResources, createPeerConnection, currentUser, sendSignal, stopRingtone]);
 
   const rejectIncomingCall = useCallback(() => {
+    stopRingtone();
     const incoming = incomingCallRef.current;
     const cleanMe = currentUser.trim();
     if (!incoming) return;
@@ -572,7 +547,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
     if (callPhaseRef.current === "incoming") {
       cleanupAllCallResources();
     }
-  }, [cleanupAllCallResources, currentUser, sendSignal]);
+  }, [cleanupAllCallResources, currentUser, sendSignal, stopRingtone]);
 
   const toggleMute = useCallback(() => {
     const stream = localStreamRef.current;
@@ -585,6 +560,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
   }, [isMuted]);
 
   const hangupCall = useCallback(() => {
+    stopRingtone();
     const cleanMe = currentUser.trim();
     const callId = activeCallIdRef.current || "unknown-call";
     const peersToNotify = [...remotePeersRef.current];
@@ -607,7 +583,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
       });
     }
     cleanupAllCallResources();
-  }, [cleanupAllCallResources, currentUser, salonId, sendSignal]);
+  }, [cleanupAllCallResources, currentUser, salonId, sendSignal, stopRingtone]);
 
   return {
     callPhase,
