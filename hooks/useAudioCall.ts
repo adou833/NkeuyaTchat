@@ -247,8 +247,10 @@ export function useAudioCall(currentUser: string, salonId: string) {
     const audioEl = remoteAudioElsRef.current.get(key);
     if (audioEl) {
       audioEl.srcObject = null;
+      try { audioEl.remove(); } catch { /* ignorer */ }
       remoteAudioElsRef.current.delete(key);
     }
+    pendingIceCandidatesRef.current.delete(key);
     setRemotePeers((prev) => prev.filter((p) => normalizeId(p) !== key));
   }, []);
 
@@ -266,7 +268,9 @@ export function useAudioCall(currentUser: string, salonId: string) {
     remoteAudioElsRef.current.forEach((el) => {
       el.srcObject = null;
     });
+    remoteAudioElsRef.current.forEach((el) => { try { el.remove(); } catch { /* ignorer */ } });
     remoteAudioElsRef.current.clear();
+    pendingIceCandidatesRef.current.clear();
 
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -388,7 +392,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
       peerConnectionsRef.current.set(key, pc);
       return pc;
     },
-    [attachRemoteAudio, cleanupPeer, currentUser, ensureLocalAudioStream, salonId, sendSignal]
+    [attachRemoteAudio, cleanupPeer, currentUser, ensureLocalAudioStream, flushPendingCandidates, salonId, sendSignal]
   );
 
   // Chronomètre actif pendant un appel connecté
@@ -507,7 +511,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
       signalChannelRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [cleanupAllCallResources, cleanupPeer, currentUser, salonId, sendSignal]);
+  }, [cleanupAllCallResources, cleanupPeer, currentUser, flushPendingCandidates, salonId, sendSignal]);
 
   const startCallToUser = useCallback(
     async (targetUser: string) => {
@@ -568,6 +572,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
     }
 
     await pc.setRemoteDescription(new RTCSessionDescription(incoming.offer));
+    await flushPendingCandidates(normalizeId(incoming.fromUser), pc);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     setRemotePeers((prev) =>
@@ -659,4 +664,5 @@ export function useAudioCall(currentUser: string, salonId: string) {
     hangupCall,
   };
 }
+
 
