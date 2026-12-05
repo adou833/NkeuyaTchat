@@ -42,7 +42,11 @@ const RTC_CONFIG: RTCConfiguration = {
 };
 
 function normalizeId(name: string): string {
-  return name.trim().toLowerCase();
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
 }
 
 export function useAudioCall(currentUser: string, salonId: string) {
@@ -55,9 +59,10 @@ export function useAudioCall(currentUser: string, salonId: string) {
   const [callDurationSec, setCallDurationSec] = useState<number>(0);
 
   const localStreamRef = useRef<MediaStream | null>(null);
-  const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
-  const remoteAudioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const peerConnectionsRef = useRef>(new Map());
+  const remoteAudioElsRef = useRef>(new Map());
   const signalChannelRef = useRef<RealtimeChannel | null>(null);
+  const channelSubscribedRef = useRef<boolean>(false);
   const callPhaseRef = useRef<CallPhase>("idle");
   const activeCallIdRef = useRef<string | null>(null);
   const remotePeersRef = useRef<string[]>([]);
@@ -143,26 +148,36 @@ export function useAudioCall(currentUser: string, salonId: string) {
     setCallPhase("idle");
   }, []);
 
-  const sendSignal = useCallback(
-    async (payload: SignalPayload) => {
-      const targetChannelName = "nkeuya-call-" + encodeURIComponent(normalizeId(payload.targetUser));
-      const ch = supabase.channel(targetChannelName);
-      await new Promise<void>((resolve) => {
-        ch.subscribe((status) => {
-          if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            resolve();
-          }
-        });
-      });
-      await ch.send({
+  const sendSignal = useCallback(async (payload: SignalPayload) => {
+    const activeChannel = signalChannelRef.current;
+    if (activeChannel && channelSubscribedRef.current) {
+      await activeChannel.send({
         type: "broadcast",
         event: "webrtc-signal",
         payload,
       });
-      void supabase.removeChannel(ch);
-    },
-    []
-  );
+      return;
+    }
+
+    const fallbackChannelName =
+      "nkeuya-call-salon-" + encodeURIComponent(normalizeId(payload.salonId || "general"));
+    const tempCh = supabase.channel(fallbackChannelName);
+    await new Promise<void>((resolve) => {
+      tempCh.subscribe((status) => {
+        if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          resolve();
+        }
+      });
+    });
+    await tempCh.send({
+      type: "broadcast",
+      event: "webrtc-signal",
+      payload,
+    });
+    window.setTimeout(() => {
+      void supabase.removeChannel(tempCh);
+    }, 500);
+  }, []);
 
   const ensureLocalAudioStream = useCallback(async (): Promise<MediaStream | null> => {
     if (localStreamRef.current) {
@@ -246,7 +261,15 @@ export function useAudioCall(currentUser: string, salonId: string) {
       peerConnectionsRef.current.set(key, pc);
       return pc;
     },
-    [attachRemoteAudio, cleanupAllCallResources, cleanupPeer, currentUser, ensureLocalAudioStream, salonId, sendSignal]
+    [
+      attachRemoteAudio,
+      cleanupAllCallResources,
+      cleanupPeer,
+      currentUser,
+      ensureLocalAudioStream,
+      salonId,
+      sendSignal,
+    ]
   );
 
   // Chronomètre actif pendant un appel connecté
@@ -264,22 +287,29 @@ export function useAudioCall(currentUser: string, salonId: string) {
     };
   }, [callPhase]);
 
-  // Écoute des signaux entrants sur le canal dédié de l'utilisateur courant
+  // Canal persistant de signalisation pour le salon courant
   useEffect(() => {
     const cleanUser = currentUser.trim();
+    const cleanSalon = (salonId || "general").trim();
     if (!cleanUser) return;
 
-    const myChannelName = "nkeuya-call-" + encodeURIComponent(normalizeId(cleanUser));
+    channelSubscribedRef.current = false;
+    const channelName = "nkeuya-call-salon-" + encodeURIComponent(normalizeId(cleanSalon));
     const channel = supabase
-      .channel(myChannelName)
+      .channel(channelName)
       .on("broadcast", { event: "webrtc-signal" }, async ({ payload }) => {
         const msg = payload as SignalPayload | undefined;
-        if (!msg || !msg.fromUser || normalizeId(msg.targetUser) !== normalizeId(cleanUser)) {
+        if (!msg || !msg.fromUser || !msg.targetUser) {
+          return;
+        }
+        if (normalizeId(msg.fromUser) === normalizeId(cleanUser)) {
+          return;
+        }
+        if (normalizeId(msg.targetUser) !== normalizeId(cleanUser)) {
           return;
         }
 
         if (msg.type === "call-invite" && msg.offer) {
-          // Si déjà en appel, ignorer ou proposer en multi-participant si même callId
           if (callPhaseRef.current !== "idle" && activeCallIdRef.current !== msg.callId) {
             void sendSignal({
               type: "call-reject",
@@ -347,15 +377,18 @@ export function useAudioCall(currentUser: string, salonId: string) {
           }
         }
       })
-      .subscribe();
+      .subscribe((status) => {
+        channelSubscribedRef.current = status === "SUBSCRIBED";
+      });
 
     signalChannelRef.current = channel;
 
     return () => {
+      channelSubscribedRef.current = false;
       signalChannelRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [cleanupAllCallResources, cleanupPeer, currentUser, sendSignal]);
+  }, [cleanupAllCallResources, cleanupPeer, currentUser, salonId, sendSignal]);
 
   const startCallToUser = useCallback(
     async (targetUser: string) => {
@@ -464,7 +497,6 @@ export function useAudioCall(currentUser: string, salonId: string) {
     const callId = activeCallIdRef.current || "unknown-call";
     const peersToNotify = [...remotePeersRef.current];
     if (callPhaseRef.current === "outgoing") {
-      // Notifier toute personne potentiellement ciblée en attente
       peerConnectionsRef.current.forEach((_pc, key) => {
         if (!peersToNotify.some((p) => normalizeId(p) === key)) {
           peersToNotify.push(key);
@@ -500,4 +532,3 @@ export function useAudioCall(currentUser: string, salonId: string) {
     hangupCall,
   };
 }
-
