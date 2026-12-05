@@ -126,7 +126,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
         osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, now + startOffset);
         gain.gain.setValueAtTime(0.001, now + startOffset);
-        gain.gain.exponentialRampToValueAtTime(0.14, now + startOffset + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + startOffset + 0.03);
         gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + 0.34);
         osc.connect(gain);
         gain.connect(ctx.destination);
