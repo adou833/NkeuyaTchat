@@ -3,7 +3,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { ArrowLeft, Send, LogOut, ShieldCheck, Paperclip, X, Mic, Square } from 'lucide-react';
+import { ArrowLeft, Send, LogOut, ShieldCheck, Paperclip, X, Mic, Square, Phone, PhoneOff, PhoneIncoming, MicOff, UserPlus } from 'lucide-react';
+import { useAudioCall } from '@/hooks/useAudioCall';
 
 const SALONS = [
   { id: 'general', name: 'Général', icon: '💬' },
@@ -560,6 +561,20 @@ export default function SalonPage() {
   const [activeDoc, setActiveDoc] = useState<DocumentAttachment | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
   const [unreadBySalon, setUnreadBySalon] = useState<Record<string, number>>({});
+  const [showAddCallMember, setShowAddCallMember] = useState<boolean>(false);
+  const {
+    callPhase,
+    remotePeers,
+    incomingCall,
+    isMuted,
+    callError,
+    callDurationSec,
+    startCallToUser,
+    acceptIncomingCall,
+    rejectIncomingCall,
+    toggleMute,
+    hangupCall,
+  } = useAudioCall(currentUser, currentSalon.id);
 
   const playNkeuyaAlert = useCallback(() => {
     if (typeof window === 'undefined') return;
@@ -1799,6 +1814,27 @@ export default function SalonPage() {
                   ? 'En ligne (' + String(onlineUsers.length) + ') : ' + onlineUsers.join(', ')
                   : 'En ligne : ' + currentUser}
               </p>
+              {currentUser && onlineUsers.some((u) => u.trim().toLowerCase() !== currentUser.trim().toLowerCase()) && (
+                <div className="mt-1 flex items-center gap-1 overflow-x-auto pb-0.5">
+                  {onlineUsers
+                    .filter((u) => u.trim().toLowerCase() !== currentUser.trim().toLowerCase())
+                    .map((peerName) => {
+                      const isInCall = remotePeers.some((p) => p.trim().toLowerCase() === peerName.trim().toLowerCase());
+                      return (
+                        <button
+                          key={peerName}
+                          type="button"
+                          onClick={() => void startCallToUser(peerName)}
+                          title={'Appeler ' + peerName}
+                          className={"px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer transition "+ (isInCall ? 'bg-emerald-500 text-white' : 'bg-white/20 hover:bg-white/30 text-white')}
+                        >
+                          <Phone className="w-3 h-3" />
+                          <span className="truncate max-w-[90px]">{peerName}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1824,6 +1860,101 @@ export default function SalonPage() {
             </button>
           </div>
         </header>
+        {callError && (
+          <div className="bg-amber-50 border-b border-amber-300 px-3 py-1.5 flex items-center justify-between text-xs text-amber-900 shrink-0">
+            <span>{callError}</span>
+          </div>
+        )}
+        {callPhase === 'incoming' && incomingCall && (
+          <div className="bg-emerald-900 text-white px-3 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
+            <div className="min-w-0">
+              <p className="font-bold truncate">
+                {incomingCall.isGroupInvite ? 'Invitation appel de groupe' : 'Appel audio entrant'} — {incomingCall.fromUser}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void acceptIncomingCall()}
+                className="px-2.5 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <PhoneIncoming className="w-3.5 h-3.5" />
+                <span>Répondre</span>
+              </button>
+              <button
+                type="button"
+                onClick={rejectIncomingCall}
+                className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <PhoneOff className="w-3.5 h-3.5" />
+                <span>Refuser</span>
+              </button>
+            </div>
+          </div>
+        )}
+        {(callPhase === 'outgoing' || callPhase === 'connected') && (
+          <div className="bg-slate-900 text-white px-3 py-2 flex flex-col gap-1.5 text-xs shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="font-semibold truncate">
+                  {callPhase === 'outgoing'
+                    ? 'Appel en cours...'
+                    : 'En appel (' + String(Math.floor(callDurationSec / 60)).padStart(2, '0') + ':' + String(callDurationSec % 60).padStart(2, '0') + ')' + (remotePeers.length > 0 ? ' — ' + remotePeers.join(', ') : '')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCallMember((prev) => !prev)}
+                  className="px-2 py-1 rounded-full bg-sky-600 hover:bg-sky-500 text-white font-semibold flex items-center gap-1 cursor-pointer"
+                  title="Ajouter un membre en ligne à l'appel"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>+ Ajouter</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  className={"px-2 py-1 rounded-full font-semibold flex items-center gap-1 cursor-pointer  + (isMuted ? 'bg-amber-500 text-slate-950' : 'bg-white/15 hover:bg-white/25 text-white')}
+                >
+                  {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                  <span>{isMuted ? 'Muet' : 'Micro'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowAddCallMember(false); hangupCall(); }}
+                  className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <PhoneOff className="w-3.5 h-3.5" />
+                  <span>Raccrocher</span>
+                </button>
+              </div>
+            </div>
+            {showAddCallMember && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-white/15">
+                <span className="text-[11px] text-sky-200 shrink-0">Ajouter en ligne :</span>
+                {onlineUsers
+                  .filter((u) => {
+                    const norm = u.trim().toLowerCase();
+                    const isMe = norm === currentUser.trim().toLowerCase();
+                    const alreadyInCall = remotePeers.some((p) => p.trim().toLowerCase() === norm);
+                    return !isMe && !alreadyInCall;
+                  })
+                  .map((candidate) => (
+                    <button
+                      key={candidate}
+                      type="button"
+                      onClick={() => { setShowAddCallMember(false); void startCallToUser(candidate); }}
+                      className="px-2 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      + {candidate}
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <nav
           ref={navRef}
@@ -2153,6 +2284,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
