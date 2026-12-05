@@ -68,6 +68,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
   const activeCallIdRef = useRef<string | null>(null);
   const remotePeersRef = useRef<string[]>([]);
   const incomingCallRef = useRef<IncomingCallOffer | null>(null);
+  const pendingIceCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
 
   useEffect(() => {
     callPhaseRef.current = callPhase;
@@ -215,6 +216,20 @@ export function useAudioCall(currentUser: string, salonId: string) {
       stopRingtone();
     };
   }, [callPhase, incomingCall, playRingtonePulse, stopRingtone]);
+
+  const flushPendingCandidates = useCallback(async (key: string, pc: RTCPeerConnection) => {
+    if (!pc.remoteDescription) return;
+    const queued = pendingIceCandidatesRef.current.get(key);
+    if (!queued || queued.length === 0) return;
+    pendingIceCandidatesRef.current.delete(key);
+    for (const cand of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch {
+        // Ignorer candidat ICE invalide
+      }
+    }
+  }, []);
 
   const attachRemoteAudio = useCallback((peerName: string, stream: MediaStream) => {
     const key = normalizeId(peerName);
