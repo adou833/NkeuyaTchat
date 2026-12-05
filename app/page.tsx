@@ -561,20 +561,7 @@ export default function SalonPage() {
   const [activeDoc, setActiveDoc] = useState<DocumentAttachment | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
   const [unreadBySalon, setUnreadBySalon] = useState<Record<string, number>>({});
-  const [showAddCallMember, setShowAddCallMember] = useState<boolean>(false);
-  const {
-    callPhase,
-    remotePeers,
-    incomingCall,
-    isMuted,
-    callError,
-    callDurationSec,
-    startCallToUser,
-    acceptIncomingCall,
-    rejectIncomingCall,
-    toggleMute,
-    hangupCall,
-  } = useAudioCall(currentUser, currentSalon.id);
+
 
   const playNkeuyaAlert = useCallback(() => {
     if (typeof window === 'undefined') return;
@@ -745,6 +732,20 @@ export default function SalonPage() {
     visibleSalons.find((s) => s.id === salonId) ??
     visibleSalons[0] ??
     SALONS[0];
+  const [showAddCallMember, setShowAddCallMember] = useState<boolean>(false);
+  const {
+    callPhase,
+    remotePeers,
+    incomingCall,
+    isMuted,
+    callError,
+    callDurationSec,
+    startCallToUser,
+    acceptIncomingCall,
+    rejectIncomingCall,
+    toggleMute,
+    hangupCall,
+  } = useAudioCall(currentUser, currentSalon.id);
 
   useEffect(() => {
     if (!currentUser || visibleSalons.length === 0) return;
@@ -2284,6 +2285,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 

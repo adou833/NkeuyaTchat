@@ -500,3 +500,4 @@ export function useAudioCall(currentUser: string, salonId: string) {
     hangupCall,
   };
 }
+
