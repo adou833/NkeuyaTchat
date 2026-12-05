@@ -1916,7 +1916,7 @@ export default function SalonPage() {
                 <button
                   type="button"
                   onClick={toggleMute}
-                  className={"px-2 py-1 rounded-full font-semibold flex items-center gap-1 cursor-pointer  + (isMuted ? 'bg-amber-500 text-slate-950' : 'bg-white/15 hover:bg-white/25 text-white')}
+                  className={"px-2 py-1 rounded-full font-semibold flex items-center gap-1 cursor-pointer " + (isMuted ? "bg-amber-500 text-slate-950" : "bg-white/15 hover:bg-white/25 text-white")}
                 >
                   {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
                   <span>{isMuted ? 'Muet' : 'Micro'}</span>
@@ -2284,6 +2284,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
