@@ -1036,27 +1036,52 @@ export default function SalonPage() {
     }
 
     const activeSalon = currentSalon.id;
-    const activeDateKey = dateCol ?? 'created_at';
+    const cleanUser = currentUser.trim();
 
-    const sortMessages = (list: GenericRow[]) =>
-      [...list].sort((a, b) => {
-        const rawA = a[activeDateKey] ?? a.created_at;
-        const rawB = b[activeDateKey] ?? b.created_at;
-        const da = rawA ? new Date(String(rawA)).getTime() : 0;
-        const db = rawB ? new Date(String(rawB)).getTime() : 0;
-        return da - db;
+    if (!cleanUser) {
+      setOnlineUsers([]);
+      return;
+    }
+
+    const collectPresenceUsers = (channelObj: ReturnType<typeof supabase.channel>): string[] => {
+      const state = channelObj.presenceState() as Record<
+        string,
+        Array<{ user?: string; online_at?: string }>
+      >;
+      const names = new Set<string>();
+      Object.values(state).forEach((entries) => {
+        if (!Array.isArray(entries)) return;
+        entries.forEach((entry) => {
+          const u = String(entry?.user ?? '').trim();
+          if (u) names.add(u);
+        });
       });
-
-    const getRowKey = (row: GenericRow) => {
-      if (row.id !== undefined && row.id !== null) return 'id:' + String(row.id);
-      const sVal = String(row[senderCol] ?? row.expediteur ?? '');
-      const tVal = String(row[textCol] ?? row.contenu ?? '');
-      const dVal = String(row[activeDateKey] ?? row.created_at ?? '');
-      return 'fallback:' + sVal + '|' + tVal + '|' + dVal;
+      names.add(cleanUser);
+      return Array.from(names);
     };
 
+    const globalChannel = supabase
+      .channel('nkeuya-global-presence', {
+        config: { presence: { key: cleanUser.toLowerCase() } },
+      })
+      .on('presence', { event: 'sync' }, () => {
+        setOnlineUsers(collectPresenceUsers(globalChannel));
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          setOnlineUsers(collectPresenceUsers(globalChannel));
+          await globalChannel.track({
+            user: cleanUser,
+            salon: activeSalon,
+            online_at: new Date().toISOString(),
+          });
+        }
+      });
+
     const channel = supabase
-      .channel('salon-live-' + activeSalon)
+      .channel('salon-live-' + activeSalon, {
+        config: { presence: { key: cleanUser.toLowerCase() } },
+      })
       .on(
         'postgres_changes',
         {
@@ -1066,82 +1091,53 @@ export default function SalonPage() {
           filter: 'salon=eq.' + activeSalon,
         },
         (payload) => {
-          if (payload.eventType === 'INSERT' && payload.new) {
-            const incoming = payload.new as GenericRow;
-            const incomingKey = getRowKey(incoming);
+          if (payload.eventType === 'INSERT') {
+            const newRow = (payload.new ?? {}) as GenericRow;
+            const newId = String(newRow.id ?? '');
             setRows((prev) => {
-              if (prev.some((r) => getRowKey(r) === incomingKey)) {
+              if (newId && prev.some((r) => String(r.id ?? '') === newId)) {
                 return prev;
               }
-              const next = sortMessages([...prev, incoming]);
+              const next = [...prev, newRow];
               messagesBySalonRef.current[activeSalon] = next;
               return next;
             });
-          } else if (payload.eventType === 'UPDATE' && payload.new) {
-            const updated = payload.new as GenericRow;
-            const updatedKey = getRowKey(updated);
+          } else if (payload.eventType === 'UPDATE') {
+            const updatedRow = (payload.new ?? {}) as GenericRow;
+            const updatedId = String(updatedRow.id ?? '');
             setRows((prev) => {
-              const next = sortMessages(
-                prev.map((r) => {
-                  const sameId =
-                    updated.id !== undefined &&
-                    r.id !== undefined &&
-                    String(r.id) === String(updated.id);
-                  return sameId || getRowKey(r) === updatedKey ? updated : r;
-                })
+              const next = prev.map((r) =>
+                String(r.id ?? '') === updatedId ? { ...r, ...updatedRow } : r
               );
               messagesBySalonRef.current[activeSalon] = next;
               return next;
             });
-          } else if (payload.eventType === 'DELETE' && payload.old) {
-            const deleted = payload.old as GenericRow;
+          } else if (payload.eventType === 'DELETE') {
+            const oldRow = (payload.old ?? {}) as GenericRow;
+            const deletedId = String(oldRow.id ?? '');
             setRows((prev) => {
-              const next = prev.filter((r) => {
-                if (deleted.id !== undefined && r.id !== undefined) {
-                  return String(r.id) !== String(deleted.id);
-                }
-                return getRowKey(r) !== getRowKey(deleted);
-              });
+              const next = prev.filter((r) => String(r.id ?? '') !== deletedId);
               messagesBySalonRef.current[activeSalon] = next;
               return next;
             });
           }
         }
       )
-      .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState() as Record<
-          string,
-          Array<{ user?: string }>
-        >;
-        const names = new Set<string>();
-        Object.values(state).forEach((metas) => {
-          if (Array.isArray(metas)) {
-            metas.forEach((m) => {
-              const cleanUser = String(m?.user ?? '').trim();
-              if (cleanUser) names.add(cleanUser);
-            });
-          }
-        });
-        setOnlineUsers(Array.from(names));
-      })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
-          try {
-            await channel.track({
-              user: currentUser,
-              salon: activeSalon,
-              online_at: new Date().toISOString(),
-            });
-          } catch {
-            // ignorer si non supporte
-          }
+          await channel.track({
+            user: cleanUser,
+            salon: activeSalon,
+            online_at: new Date().toISOString(),
+          });
         }
       });
 
     return () => {
       void supabase.removeChannel(channel);
+      void supabase.removeChannel(globalChannel);
     };
-  }, [currentUser, currentSalon.id, dateCol, senderCol, textCol]);
+  }, [currentUser, currentSalon.id]);
 
   useEffect(() => {
     if (!currentUser || allowedSalons.length === 0) return;
