@@ -141,6 +141,65 @@ export function useAudioCall(currentUser: string, salonId: string) {
     }
   }, []);
 
+  // Enregistrement du Service Worker pour les alertes d'appel entrant
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Ignorer si non supporte
+    });
+  }, []);
+
+  // Notification navigateur a l'arrivee d'un appel entrant
+  useEffect(() => {
+    if (callPhase !== "incoming" || !incomingCall || typeof window === "undefined") return;
+    if (!("Notification" in window)) return;
+
+    const triggerCallNotification = () => {
+      const title = incomingCall.isGroupInvite
+        ? `Appel de groupe — ${incomingCall.fromUser}`
+        : `Appel entrant — ${incomingCall.fromUser}`;
+      const body = `Salon : ${incomingCall.salonId || "Général"} — Ouvrir NkeuyaTchat pour répondre`;
+
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        void navigator.serviceWorker.ready
+          .then((reg) =>
+            reg.showNotification(title, {
+              body,
+              tag: `nkeuya-call-${incomingCall.callId}`,
+              requireInteraction: true,
+            })
+          )
+          .catch(() => {
+            try {
+              new Notification(title, { body });
+            } catch {
+              // Ignorer
+            }
+          });
+      } else {
+        try {
+          new Notification(title, { body });
+        } catch {
+          // Ignorer
+        }
+      }
+    };
+
+    if (Notification.permission === "granted") {
+      triggerCallNotification();
+    } else if (Notification.permission === "default") {
+      void Notification.requestPermission()
+        .then((perm) => {
+          if (perm === "granted") {
+            triggerCallNotification();
+          }
+        })
+        .catch(() => {
+          // Ignorer
+        });
+    }
+  }, [callPhase, incomingCall]);
+
   // Sonnerie répétée tant qu'un appel entrant est affiché
   useEffect(() => {
     if (callPhase !== "incoming" || !incomingCall || typeof window === "undefined") {
@@ -600,3 +659,4 @@ export function useAudioCall(currentUser: string, salonId: string) {
     hangupCall,
   };
 }
+
