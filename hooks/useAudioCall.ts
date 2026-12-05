@@ -85,7 +85,7 @@ export function useAudioCall(currentUser: string, salonId: string) {
     if (!audioEl && typeof document !== "undefined") {
       audioEl = document.createElement("audio");
       audioEl.autoplay = true;
-      audioEl.playsInline = true;
+      audioEl.setAttribute("playsinline", "");
       remoteAudioElsRef.current.set(key, audioEl);
     }
     if (audioEl) {
