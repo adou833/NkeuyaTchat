@@ -55,8 +55,8 @@ export function useAudioCall(currentUser: string, salonId: string) {
   const [callDurationSec, setCallDurationSec] = useState<number>(0);
 
   const localStreamRef = useRef<MediaStream | null>(null);
-  const peerConnectionsRef = useRef>(new Map());
-  const remoteAudioElsRef = useRef>(new Map());
+  const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const remoteAudioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const signalChannelRef = useRef<RealtimeChannel | null>(null);
   const callPhaseRef = useRef<CallPhase>("idle");
   const activeCallIdRef = useRef<string | null>(null);
