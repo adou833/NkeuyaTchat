@@ -1866,33 +1866,52 @@ export default function SalonPage() {
             <span>{callError}</span>
           </div>
         )}
-        {callPhase === 'incoming' && incomingCall && (
-          <div className="bg-emerald-900 text-white px-3 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
-            <div className="min-w-0">
-              <p className="font-bold truncate">
-                {incomingCall.isGroupInvite ? 'Invitation appel de groupe' : 'Appel audio entrant'} — {incomingCall.fromUser}
-              </p>
+        {callPhase === 'incoming' && incomingCall && (() => {
+          const matchedSalon =
+            SALONS.find(
+              (s) =>
+                s.id.toLowerCase() === String(incomingCall.salonId || '').trim().toLowerCase() ||
+                s.name.toLowerCase() === String(incomingCall.salonId || '').trim().toLowerCase()
+            ) ?? currentSalon;
+          return (
+            <div className="mx-2.5 mt-2 rounded-2xl bg-emerald-950 border border-emerald-500/50 text-white px-3.5 py-3 shadow-lg flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0 flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-emerald-500/25 border border-emerald-400/50 flex items-center justify-center shrink-0 animate-pulse">
+                  <PhoneIncoming className="w-4 h-4 text-emerald-300" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wider font-semibold text-emerald-300 truncate">
+                    {incomingCall.isGroupInvite ? 'Appel de groupe entrant' : 'Appel audio entrant'}
+                  </p>
+                  <p className="text-sm font-bold text-white truncate">
+                    {incomingCall.fromUser}
+                  </p>
+                  <p className="text-[11px] text-emerald-100/90 truncate">
+                    Salon : {matchedSalon.icon} {matchedSalon.name}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void acceptIncomingCall()}
+                  className="px-3 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold flex items-center gap-1.5 shadow cursor-pointer transition active:scale-95"
+                >
+                  <PhoneIncoming className="w-3.5 h-3.5" />
+                  <span>Répondre</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={rejectIncomingCall}
+                  className="px-3 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow cursor-pointer transition active:scale-95"
+                >
+                  <PhoneOff className="w-3.5 h-3.5" />
+                  <span>Refuser</span>
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => void acceptIncomingCall()}
-                className="px-2.5 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <PhoneIncoming className="w-3.5 h-3.5" />
-                <span>Répondre</span>
-              </button>
-              <button
-                type="button"
-                onClick={rejectIncomingCall}
-                className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <PhoneOff className="w-3.5 h-3.5" />
-                <span>Refuser</span>
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
         {(callPhase === 'outgoing' || callPhase === 'connected') && (
           <div className="bg-slate-900 text-white px-3 py-2 flex flex-col gap-1.5 text-xs shrink-0">
             <div className="flex items-center justify-between gap-2">
