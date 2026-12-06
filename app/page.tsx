@@ -2170,7 +2170,6 @@ export default function SalonPage() {
                       </div>
                     )}
                     </div>
-                    </div>
                   ))}
 
                   {audioUrls.map((audioUrl, audioIdx) => (
