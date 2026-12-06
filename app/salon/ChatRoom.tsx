@@ -611,6 +611,7 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
     const { error: uploadError } = await supabase.storage
       .from('chat_media')
       .upload(filePath, file, {
+        cacheControl: '31536000',
         contentType: file.type || undefined,
         upsert: false,
       });
@@ -739,7 +740,22 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
   };
 
   const deleteMessage = async (msgId: string) => {
-    await supabase.from('messages').delete().eq('id', msgId);
+    const { data, error } = await supabase
+      .from('messages')
+      .delete()
+      .eq('id', msgId)
+      .select('id');
+
+    if (error) {
+      setStatusFeedback(`Erreur suppression message : ${error.message}`);
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      setStatusFeedback("Message introuvable ou suppression refusée.");
+      return;
+    }
+
     setAdminMessages((prev) => prev.filter((m) => m.id !== msgId));
     setMessages((prev) => prev.filter((m) => m.id !== msgId));
   };

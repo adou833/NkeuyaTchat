@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -404,7 +404,7 @@ function WhatsAppAudioBubblePlayer({ src }: { src: string }) {
 
   return (
     <div className="mt-1.5 bg-[#f0f2f5] rounded-xl px-2.5 py-2 border border-gray-200/90 max-w-full">
-      <audio ref={audioRef} src={effectiveSrc} preload="auto" playsInline className="hidden" />
+      <audio ref={audioRef} src={effectiveSrc} preload="none" playsInline className="hidden" />
 
       <div className="flex items-center gap-2.5">
         <button
@@ -507,7 +507,7 @@ function WhatsAppVideoBubblePlayer({ src }: { src: string }) {
           src={src}
           controls
           playsInline
-          preload="metadata"
+          preload="none"
           className="w-full max-h-56 bg-black object-contain"
         />
       </div>
@@ -1460,7 +1460,7 @@ export default function SalonPage() {
         const { error: uploadErr } = await supabase.storage
           .from('chat_media')
           .upload(filePath, activeAttachment, {
-            cacheControl: '3600',
+            cacheControl: '31536000',
             contentType: activeAttachment.type || undefined,
             upsert: false,
           });
