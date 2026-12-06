@@ -748,7 +748,7 @@ export default function SalonPage() {
             window.localStorage.getItem('nkeuya_user')
         )) ||
       'Eric MABOM';
-    const finalContent = ${labelText} : ;
+    const finalContent = labelText + ' : ' + mediaUrl;
     setTransferringMediaKey(transferKey);
     setErrorMsg('');
     try {
@@ -777,10 +777,10 @@ export default function SalonPage() {
       if (matchedSenderCol) setSenderCol(matchedSenderCol);
       if (matchedTextCol) setTextCol(matchedTextCol);
       if (lastErrorMsg) {
-        setErrorMsg(Erreur transfert : );
+        setErrorMsg('Erreur transfert : ' + lastErrorMsg);
       }
     } catch (err: unknown) {
-      setErrorMsg(Erreur transfert : );
+      setErrorMsg('Erreur transfert : ' + (err instanceof Error ? err.message : 'Erreur inconnue'));
     } finally {
       setTransferringMediaKey(null);
     }
