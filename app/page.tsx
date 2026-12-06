@@ -728,16 +728,13 @@ export default function SalonPage() {
 
   const visibleSalons = SALONS.filter((s) => allowedSalons.includes(s.id));
   const [targetSalonId, setTargetSalonId] = useState<string>(salonId);
-  const [transferringMediaKey, setTransferringMediaKey] = useState<string | null>(null);
 
   const handleTransferExistingMedia = async (destSalonId: string, mediaUrl: string, labelText: string, transferKey: string) => {
     if (!destSalonId || destSalonId === currentSalon.id || !mediaUrl) return;
-    const senderName = currentUser?.full_name || currentUser?.username || currentUser?.name || 'Membre';
-    setTransferringMediaKey(transferKey);
+    const senderName = typeof currentUser === 'string' && currentUser.trim() ? currentUser.trim() : 'Membre';
     try {
       await supabase.from('messages').insert({ salon: destSalonId, salon_id: destSalonId, content: labelText, sender: senderName, username: senderName, file_url: mediaUrl });
     } finally {
-      setTransferringMediaKey(null);
     }
   };
 
@@ -2130,14 +2127,6 @@ export default function SalonPage() {
                       </div>
                     </div>
                   ))}
-                    {visibleSalons.filter((s) => s.id !== currentSalon.id).length > 0 && (
-                      <div className="mt-1 flex items-center gap-1.5">
-                        <select aria-label="Envoyer vers salon" disabled={transferringMediaKey === rowKey + "-doc-" + docIdx} defaultValue="" onChange={(e) => { const chosen = e.target.value; if (chosen) { void handleTransferExistingMedia(chosen, doc.url, doc.name ? "Fichier transfere : " + doc.name : "Fichier transfere", rowKey + "-doc-" + docIdx); e.target.value = ""; } }} className="max-w-[175px] rounded-md border border-gray-300 bg-white/95 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 outline-none">
-                          <option value="">Envoyer vers salon...</option>
-                          {visibleSalons.filter((s) => s.id !== currentSalon.id).map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
-                        </select>
-                      </div>
-                    )}
 
                   {audioUrls.map((audioUrl, audioIdx) => (
                     <WhatsAppAudioBubblePlayer
@@ -2329,6 +2318,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
