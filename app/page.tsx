@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -2300,7 +2300,6 @@ export default function SalonPage() {
     </main>
   );
 }
-
 
 
 
