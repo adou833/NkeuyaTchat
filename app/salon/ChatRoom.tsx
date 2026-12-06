@@ -335,18 +335,36 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
   const router = useRouter();
   const currentSalonKey = normalizeSalonId(salonId);
 
+
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [fullName, setFullName] = useState('');
   const [allowedSalons, setAllowedSalons] = useState<string[]>(
     DEFAULT_SALONS.map((s) => s.id)
   );
+
+  useEffect(() => {
+    setTargetSalon((prev: string) => {
+      if (prev && allowedSalons.includes(prev)) return prev;
+      return currentSalonKey;
+    });
+  }, [currentSalonKey, allowedSalons]);
   const [allSalons, setAllSalons] = useState<string[]>(
     DEFAULT_SALONS.map((s) => s.id)
   );
+
+  useEffect(() => {
+    setTargetSalon((prev: string) => {
+      if (prev && allowedSalons.includes(prev)) return prev;
+      return currentSalonKey;
+    });
+  }, [currentSalonKey, allowedSalons]);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [targetSalon, setTargetSalon] = useState<string>('');
+  const [transferringMsgId, setTransferringMsgId] = useState<string | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
@@ -562,6 +580,7 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
     setNewMessage('');
     setStatusFeedback(null);
 
+    const destinationSalon = targetSalon || currentSalonKey;
     const { data, error } = await supabase
       .from('messages')
       .insert({
@@ -628,13 +647,14 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
       .getPublicUrl(filePath);
     const fileUrl = publicUrlData.publicUrl;
 
+    const destinationSalon = targetSalon || currentSalonKey;
     const { data, error } = await supabase
       .from('messages')
       .insert({
         content: `Fichier partagé : ${file.name}`,
         username: fullName,
         sender: fullName,
-        salon_id: currentSalonKey,
+        salon_id: destinationSalon,
         file_url: fileUrl,
         file_type: fileType,
       })
@@ -660,6 +680,44 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleTransferFile = async (msg: Message, destSalon: string) => {
+    if (!msg.file_url || !destSalon || !fullName || destSalon === msg.salon_id) return;
+    setTransferringMsgId(msg.id);
+    setStatusFeedback(`Transfert vers ${getSalonLabel(destSalon)}...`);
+
+    const resolvedFileType: 'image' | 'audio' | 'video' | 'document' =
+      msg.file_type ||
+      (isAudioMessage(msg) ? 'audio' : isVideoMessage(msg) ? 'video' : 'document');
+
+    const destinationSalon = targetSalon || currentSalonKey;
+    const { data, error } = await supabase
+      .from('messages')
+      .insert({
+        content: msg.content || 'Fichier transféré',
+        username: fullName,
+        sender: fullName,
+        salon_id: destSalon,
+        file_url: msg.file_url,
+        file_type: resolvedFileType,
+      })
+      .select();
+
+    setTransferringMsgId(null);
+
+    if (error) {
+      setStatusFeedback("Erreur lors du transfert : " + error.message);
+      return;
+    }
+
+    setStatusFeedback(`Fichier envoyé vers ${getSalonLabel(destSalon)}.`);
+    if (destSalon === currentSalonKey && data && data.length > 0) {
+      setMessages((prev) => {
+        const exists = prev.some((m) => m.id === data[0].id);
+        if (exists) return prev;
+        return [...prev, data[0] as Message];
+      });
+    }
+  };
   const handleLogout = () => {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('chat_user');
@@ -1293,6 +1351,34 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
                         )
                       )}
 
+                      {(msg.file_url || showAudio || showVideo) &&
+                        allowedSalons.filter((s) => s !== msg.salon_id).length > 0 && (
+                          <div className="mt-1.5 flex items-center gap-1.5">
+                            <select
+                              aria-label="Choisir un salon pour transférer le fichier"
+                              disabled={transferringMsgId === msg.id}
+                              defaultValue=""
+                              onChange={(e) => {
+                                const chosen = e.target.value;
+                                if (chosen) {
+                                  void handleTransferFile(msg, chosen);
+                                  e.target.value = '';
+                                }
+                              }}
+                              className="max-w-[175px] rounded-md border border-gray-300 bg-white/95 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 outline-none"
+                            >
+                              <option value="">Envoyer vers salon...</option>
+                              {allowedSalons
+                                .filter((s) => s !== msg.salon_id)
+                                .map((sId) => (
+                                  <option key={sId} value={sId}>
+                                    {getSalonLabel(sId)}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        )}
+
                       {timeText && (
                         <div className="mt-1 text-right text-[10px] text-gray-500">
                           {timeText}
@@ -1315,6 +1401,21 @@ export default function ChatRoom({ salonId }: ChatRoomProps) {
                 onChange={handleFileUpload}
                 className="hidden"
               />
+              {allowedSalons.length > 1 && (
+                <select
+                  aria-label="Salon cible pour le fichier"
+                  value={targetSalon || currentSalonKey}
+                  onChange={(e) => setTargetSalon(e.target.value)}
+                  className="max-w-[115px] shrink-0 rounded-full border border-gray-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-gray-700 outline-none focus:border-blue-600"
+                  title="Salon de destination du fichier"
+                >
+                  {allowedSalons.map((sId) => (
+                    <option key={sId} value={sId}>
+                      {getSalonLabel(sId)}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 disabled={uploading}
