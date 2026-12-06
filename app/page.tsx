@@ -2177,14 +2177,12 @@ export default function SalonPage() {
                       key={`${rowKey}-audio-${audioIdx}`}
                       src={audioUrl}
                     />
-                    </div>
                   ))}
                   {videoUrls.map((videoUrl, videoIdx) => (
                     <WhatsAppVideoBubblePlayer
                       key={`${rowKey}-video-${videoIdx}`}
                       src={videoUrl}
                     />
-                    </div>
                   ))}
                 </div>
               );
