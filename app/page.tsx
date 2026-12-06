@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -753,8 +753,8 @@ export default function SalonPage() {
     setErrorMsg('');
     try {
       const detected = await detectColumnsFromSample();
-      const candidateTextCols = Array.from(new Set([detected.textKey, textCol, ...TEXT_CANDIDATES]));
-      const candidateSenderCols = Array.from(new Set([detected.senderKey, senderCol, ...SENDER_CANDIDATES]));
+      const candidateTextCols = Array.from(new Set([detected.textKey, textCol, ...TEXT_CANDIDATES])).filter((col): col is string => Boolean(col) && col !== 'username' && col !== 'user_name');
+      const candidateSenderCols = Array.from(new Set([detected.senderKey, senderCol, ...SENDER_CANDIDATES])).filter((col): col is string => Boolean(col) && col !== 'username' && col !== 'user_name');
       let lastErrorMsg = '';
       let matchedSenderCol: string | null = null;
       let matchedTextCol: string | null = null;
