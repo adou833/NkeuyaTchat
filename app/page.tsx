@@ -2134,6 +2134,7 @@ export default function SalonPage() {
                         )}
                       </div>
                     </div>
+                  ))}
 
                   {audioUrls.map((audioUrl, audioIdx) => (
                     <WhatsAppAudioBubblePlayer
