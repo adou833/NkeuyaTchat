@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -727,6 +727,20 @@ export default function SalonPage() {
   }, [refreshAllowedSalonsForUser]);
 
   const visibleSalons = SALONS.filter((s) => allowedSalons.includes(s.id));
+  const [targetSalonId, setTargetSalonId] = useState<string>(salonId);
+  const [transferringMediaKey, setTransferringMediaKey] = useState<string | null>(null);
+
+  const handleTransferExistingMedia = async (destSalonId: string, mediaUrl: string, labelText: string, transferKey: string) => {
+    if (!destSalonId || destSalonId === currentSalon.id || !mediaUrl) return;
+    const senderName = currentUser?.full_name || currentUser?.username || currentUser?.name || 'Membre';
+    setTransferringMediaKey(transferKey);
+    try {
+      await supabase.from('messages').insert({ salon: destSalonId, salon_id: destSalonId, content: labelText, sender: senderName, username: senderName, file_url: mediaUrl });
+    } finally {
+      setTransferringMediaKey(null);
+    }
+  };
+
 
   const currentSalon =
     visibleSalons.find((s) => s.id === salonId) ??
@@ -2116,6 +2130,15 @@ export default function SalonPage() {
                       </div>
                     </div>
                   ))}
+                    {visibleSalons.filter((s) => s.id !== currentSalon.id).length > 0 && (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <select aria-label="Envoyer vers salon" disabled={transferringMediaKey === rowKey + "-doc-" + docIdx} defaultValue="" onChange={(e) => { const chosen = e.target.value; if (chosen) { void handleTransferExistingMedia(chosen, doc.url, doc.name ? "Fichier transfere : " + doc.name : "Fichier transfere", rowKey + "-doc-" + docIdx); e.target.value = ""; } }} className="max-w-[175px] rounded-md border border-gray-300 bg-white/95 px-1.5 py-0.5 text-[10px] font-medium text-gray-700 outline-none">
+                          <option value="">Envoyer vers salon...</option>
+                          {visibleSalons.filter((s) => s.id !== currentSalon.id).map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                        </select>
+                      </div>
+                    )}
+
                   {audioUrls.map((audioUrl, audioIdx) => (
                     <WhatsAppAudioBubblePlayer
                       key={`${rowKey}-audio-${audioIdx}`}
@@ -2252,6 +2275,12 @@ export default function SalonPage() {
               setSelectedFile(f);
             }}
           />
+          {visibleSalons.length > 1 && (
+            <select aria-label="Salon cible pour le fichier" value={targetSalonId || currentSalon.id} onChange={(e) => setTargetSalonId(e.target.value)} className="max-w-[110px] shrink-0 rounded-full border border-gray-300 bg-white px-2 py-1.5 text-[11px] font-medium text-gray-700 outline-none focus:border-[#0284c7]" title="Salon de destination du fichier">
+              {visibleSalons.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+            </select>
+          )}
+
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -2300,6 +2329,8 @@ export default function SalonPage() {
     </main>
   );
 }
+
+
 
 
 
