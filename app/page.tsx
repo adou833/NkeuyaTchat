@@ -732,20 +732,59 @@ export default function SalonPage() {
   const [openTransferKey, setOpenTransferKey] = useState<string | null>(null);
   const [transferDestByKey, setTransferDestByKey] = useState<Record<string, string>>({});
 
-  const handleTransferExistingMedia = async (destSalonId: string, mediaUrl: string, labelText: string, transferKey: string) => {
-    if (!destSalonId || destSalonId === currentSalon.id || !mediaUrl) return;
-    const senderName = typeof currentUser === 'string' && currentUser.trim() ? currentUser.trim() : 'Membre';
-    try {
-      await supabase.from('messages').insert({ salon: destSalonId, content: labelText, sender: senderName, username: senderName, file_url: mediaUrl });
-    } finally {
-    }
-  };
-
 
   const currentSalon =
     visibleSalons.find((s) => s.id === salonId) ??
     visibleSalons[0] ??
     SALONS[0];
+
+  const handleTransferExistingMedia = async (destSalonId: string, mediaUrl: string, labelText: string, transferKey: string) => {
+    if (!destSalonId || destSalonId === currentSalon.id || !mediaUrl || transferringMediaKey) return;
+    const sender =
+      currentUser ||
+      (typeof window !== 'undefined' &&
+        extractUserDisplayName(
+          window.localStorage.getItem('chat_user') ||
+            window.localStorage.getItem('nkeuya_user')
+        )) ||
+      'Eric MABOM';
+    const finalContent = ${labelText} : ;
+    setTransferringMediaKey(transferKey);
+    setErrorMsg('');
+    try {
+      const detected = await detectColumnsFromSample();
+      const candidateTextCols = Array.from(new Set([detected.textKey, textCol, ...TEXT_CANDIDATES]));
+      const candidateSenderCols = Array.from(new Set([detected.senderKey, senderCol, ...SENDER_CANDIDATES]));
+      let lastErrorMsg = '';
+      let matchedSenderCol: string | null = null;
+      let matchedTextCol: string | null = null;
+      for (const sCol of candidateSenderCols) {
+        for (const tCol of candidateTextCols) {
+          const payload: GenericRow = { salon: destSalonId, [sCol]: sender, [tCol]: finalContent };
+          const { error } = await supabase.from('messages').insert([payload]);
+          if (!error) {
+            matchedSenderCol = sCol;
+            matchedTextCol = tCol;
+            lastErrorMsg = '';
+            break;
+          }
+          lastErrorMsg = error.message;
+          const isMissingCol = error.message.includes('schema cache') || error.message.includes('column');
+          if (!isMissingCol) break;
+        }
+        if (matchedTextCol || (lastErrorMsg && !lastErrorMsg.includes('schema cache') && !lastErrorMsg.includes('column'))) break;
+      }
+      if (matchedSenderCol) setSenderCol(matchedSenderCol);
+      if (matchedTextCol) setTextCol(matchedTextCol);
+      if (lastErrorMsg) {
+        setErrorMsg(Erreur transfert : );
+      }
+    } catch (err: unknown) {
+      setErrorMsg(Erreur transfert : );
+    } finally {
+      setTransferringMediaKey(null);
+    }
+  };
   const [showAddCallMember, setShowAddCallMember] = useState<boolean>(false);
   const {
     callPhase,
@@ -2371,6 +2410,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
