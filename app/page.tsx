@@ -728,6 +728,7 @@ export default function SalonPage() {
 
   const visibleSalons = SALONS.filter((s) => allowedSalons.includes(s.id));
   const [targetSalonId, setTargetSalonId] = useState<string>(salonId);
+  const [transferringMediaKey, setTransferringMediaKey] = useState<string | null>(null);
 
   const handleTransferExistingMedia = async (destSalonId: string, mediaUrl: string, labelText: string, transferKey: string) => {
     if (!destSalonId || destSalonId === currentSalon.id || !mediaUrl) return;
@@ -2335,6 +2336,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
