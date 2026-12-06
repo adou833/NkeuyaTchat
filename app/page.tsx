@@ -1661,7 +1661,7 @@ export default function SalonPage() {
       <main className="h-[100dvh] w-screen flex justify-center items-center bg-[#dadbd4] overflow-hidden select-none">
         <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-sky-50 overflow-hidden border border-sky-200">
           <header className="bg-[#0284c7] text-white px-4 py-3.5 text-center shrink-0">
-            <h1 className="font-bold text-base">NkeuyaTchat</h1>
+            <h1 className="font-bold text-base text-sky-400">NkeuyaTchat</h1>
             <p className="text-[11px] text-sky-100 mt-0.5">
               Espace familial privé
             </p>
