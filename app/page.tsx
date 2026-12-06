@@ -2099,6 +2099,7 @@ export default function SalonPage() {
                     </p>
                   )}
                   {docAttachments.map((doc, docIdx) => (
+                    <div className="mt-1.5 max-w-full">
                     <div
                       key={`${rowKey}-doc-${docIdx}`}
                       className="mt-1.5 flex items-center justify-between gap-2 bg-[#f0f2f5] rounded-xl px-3 py-2 border border-gray-200/90 max-w-full"
@@ -2169,6 +2170,7 @@ export default function SalonPage() {
                       </div>
                     )}
                     </div>
+                    </div>
                   ))}
 
                   {audioUrls.map((audioUrl, audioIdx) => (
@@ -2176,12 +2178,14 @@ export default function SalonPage() {
                       key={`${rowKey}-audio-${audioIdx}`}
                       src={audioUrl}
                     />
+                    </div>
                   ))}
                   {videoUrls.map((videoUrl, videoIdx) => (
                     <WhatsAppVideoBubblePlayer
                       key={`${rowKey}-video-${videoIdx}`}
                       src={videoUrl}
                     />
+                    </div>
                   ))}
                 </div>
               );
