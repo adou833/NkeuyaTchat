@@ -729,6 +729,8 @@ export default function SalonPage() {
   const visibleSalons = SALONS.filter((s) => allowedSalons.includes(s.id));
   const [targetSalonId, setTargetSalonId] = useState<string>(salonId);
   const [transferringMediaKey, setTransferringMediaKey] = useState<string | null>(null);
+  const [openTransferKey, setOpenTransferKey] = useState<string | null>(null);
+  const [transferDestByKey, setTransferDestByKey] = useState<Record<string, string>>({});
 
   const handleTransferExistingMedia = async (destSalonId: string, mediaUrl: string, labelText: string, transferKey: string) => {
     if (!destSalonId || destSalonId === currentSalon.id || !mediaUrl) return;
@@ -2128,13 +2130,44 @@ export default function SalonPage() {
                           {downloadingDocUrl === doc.url ? '...' : 'Télécharger'}
                         </button>
                         {visibleSalons.filter((s) => s.id !== currentSalon.id).length > 0 && (
-                          <select aria-label="Envoyer vers salon" disabled={transferringMediaKey === rowKey + "-doc-" + docIdx} defaultValue="" onChange={(e) => { const chosen = e.target.value; if (chosen) { void handleTransferExistingMedia(chosen, doc.url, doc.name ? "Fichier transfere : " + doc.name : "Fichier transfere", rowKey + "-doc-" + docIdx); e.target.value = ""; } }} className="max-w-[140px] rounded-lg border border-gray-300 bg-white px-1.5 py-1 text-[10px] font-medium text-gray-700 outline-none">
-                            <option value="">Envoyer vers salon...</option>
-                            {visibleSalons.filter((s) => s.id !== currentSalon.id).map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
-                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const k = rowKey + "-doc-" + docIdx;
+                              setOpenTransferKey((prev) => (prev === k ? null : k));
+                              setTransferDestByKey((prev) => ({ ...prev, [k]: prev[k] || visibleSalons.filter((s) => s.id !== currentSalon.id)[0]?.id || "" }));
+                            }}
+                            className="px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-[10px] font-bold cursor-pointer transition"
+                          >
+                            Transférer
+                          </button>
                         )}
                       </div>
                     </div>
+                    {openTransferKey === rowKey + "-doc-" + docIdx && visibleSalons.filter((s) => s.id !== currentSalon.id).length > 0 && (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <select
+                          aria-label="Choisir le salon de transfert"
+                          value={transferDestByKey[rowKey + "-doc-" + docIdx] || ""}
+                          onChange={(e) => { const v = e.target.value; setTransferDestByKey((prev) => ({ ...prev, [rowKey + "-doc-" + docIdx]: v })); }}
+                          className="max-w-[155px] rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-gray-700 outline-none"
+                        >
+                          {visibleSalons.filter((s) => s.id !== currentSalon.id).map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={transferringMediaKey === rowKey + "-doc-" + docIdx || !(transferDestByKey[rowKey + "-doc-" + docIdx] || visibleSalons.filter((s) => s.id !== currentSalon.id)[0]?.id)}
+                          onClick={() => {
+                            const k = rowKey + "-doc-" + docIdx;
+                            const chosen = transferDestByKey[k] || visibleSalons.filter((s) => s.id !== currentSalon.id)[0]?.id || "";
+                            if (chosen) { void handleTransferExistingMedia(chosen, doc.url, doc.name ? "Fichier transfere : " + doc.name : "Fichier transfere", k); setOpenTransferKey(null); }
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-[#0284c7] hover:bg-sky-700 text-white text-[10px] font-bold cursor-pointer transition"
+                        >
+                          {transferringMediaKey === rowKey + "-doc-" + docIdx ? "..." : "Envoyer"}
+                        </button>
+                      </div>
+                    )}
                   ))}
 
                   {audioUrls.map((audioUrl, audioIdx) => (
@@ -2336,6 +2369,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
