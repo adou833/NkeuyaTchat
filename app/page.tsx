@@ -2168,6 +2168,7 @@ export default function SalonPage() {
                         </button>
                       </div>
                     )}
+                    </div>
                   ))}
 
                   {audioUrls.map((audioUrl, audioIdx) => (
@@ -2369,6 +2370,7 @@ export default function SalonPage() {
     </main>
   );
 }
+
 
 
 
