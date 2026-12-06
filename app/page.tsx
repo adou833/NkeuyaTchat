@@ -1662,7 +1662,7 @@ export default function SalonPage() {
         <div className="w-full h-full sm:max-w-md sm:h-[92vh] sm:rounded-3xl sm:shadow-2xl flex flex-col bg-sky-50 overflow-hidden border border-sky-200">
           <header className="bg-[#0284c7] text-white px-4 py-3.5 text-center shrink-0">
             
-            <h1 className="font-bold text-base" style={{ color: '#66b4ff' }}>NkeuyaTchat</h1>
+            <h1 className="font-bold text-base text-white">NkeuyaTchat</h1>
             <p className="text-[11px] text-sky-100 mt-0.5">
               Espace familial privé
             </p>
