@@ -733,7 +733,7 @@ export default function SalonPage() {
     if (!destSalonId || destSalonId === currentSalon.id || !mediaUrl) return;
     const senderName = typeof currentUser === 'string' && currentUser.trim() ? currentUser.trim() : 'Membre';
     try {
-      await supabase.from('messages').insert({ salon: destSalonId, salon_id: destSalonId, content: labelText, sender: senderName, username: senderName, file_url: mediaUrl });
+      await supabase.from('messages').insert({ salon: destSalonId, content: labelText, sender: senderName, username: senderName, file_url: mediaUrl });
     } finally {
     }
   };
@@ -1448,7 +1448,7 @@ export default function SalonPage() {
     const clean = text.trim();
     const activeAttachment = overrideVoice ?? recordedVoiceFile ?? selectedFile;
     if ((!clean && !activeAttachment) || sending) return;
-    const targetSalonId = currentSalon.id;
+    const destSalonId = targetSalonId || currentSalon.id;
     setSending(true);
     setErrorMsg('');
 
@@ -1509,7 +1509,7 @@ export default function SalonPage() {
       for (const sCol of candidateSenderCols) {
         for (const tCol of candidateTextCols) {
           const payload: GenericRow = {
-            salon: targetSalonId,
+            salon: destSalonId,
             [sCol]: sender,
             [tCol]: finalContent,
           };
@@ -1562,11 +1562,13 @@ export default function SalonPage() {
       if (insertedRow) {
         setRows((prev) => {
           const next = [...prev, insertedRow as GenericRow];
-          messagesBySalonRef.current[targetSalonId] = next;
+          messagesBySalonRef.current[destSalonId] = next;
+          if (destSalonId === currentSalon.id) return next;
+          return prev;
           return next;
         });
       } else {
-        await loadMessages(targetSalonId);
+        if (destSalonId === currentSalon.id) { await loadMessages(destSalonId); }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erreur inconnue';
@@ -2124,9 +2126,14 @@ export default function SalonPage() {
                         >
                           {downloadingDocUrl === doc.url ? '...' : 'Télécharger'}
                         </button>
+                        {visibleSalons.filter((s) => s.id !== currentSalon.id).length > 0 && (
+                          <select aria-label="Envoyer vers salon" disabled={transferringMediaKey === rowKey + "-doc-" + docIdx} defaultValue="" onChange={(e) => { const chosen = e.target.value; if (chosen) { void handleTransferExistingMedia(chosen, doc.url, doc.name ? "Fichier transfere : " + doc.name : "Fichier transfere", rowKey + "-doc-" + docIdx); e.target.value = ""; } }} className="max-w-[140px] rounded-lg border border-gray-300 bg-white px-1.5 py-1 text-[10px] font-medium text-gray-700 outline-none">
+                            <option value="">Envoyer vers salon...</option>
+                            {visibleSalons.filter((s) => s.id !== currentSalon.id).map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                          </select>
+                        )}
                       </div>
                     </div>
-                  ))}
 
                   {audioUrls.map((audioUrl, audioIdx) => (
                     <WhatsAppAudioBubblePlayer
@@ -2251,6 +2258,20 @@ export default function SalonPage() {
           </div>
         )}
 
+        {selectedFile && (
+          <div className="bg-[#e6f3fa] border-t border-sky-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="min-w-0 flex-1 text-xs font-medium text-gray-800 truncate">{selectedFile.name}</div>
+            <div className="flex items-center gap-2 shrink-0">
+              {visibleSalons.length > 1 && (
+                <select aria-label="Salon cible pour le fichier" value={targetSalonId || currentSalon.id} onChange={(e) => setTargetSalonId(e.target.value)} className="max-w-[140px] rounded-full border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 outline-none focus:border-[#0284c7]">
+                  {visibleSalons.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
+                </select>
+              )}
+              <button type="button" onClick={() => void sendMessageNow()} disabled={sending} className="rounded-full bg-[#0284c7] hover:bg-sky-700 text-white px-3 py-1 text-xs font-semibold cursor-pointer">Envoyer</button>
+            </div>
+          </div>
+        )}
+
         <form
           onSubmit={handleSend}
           className="bg-[#f0f2f5] border-t border-gray-300 px-2.5 py-2.5 sm:rounded-b-3xl flex items-center gap-2 shrink-0"
@@ -2264,11 +2285,6 @@ export default function SalonPage() {
               setSelectedFile(f);
             }}
           />
-          {visibleSalons.length > 1 && (
-            <select aria-label="Salon cible pour le fichier" value={targetSalonId || currentSalon.id} onChange={(e) => setTargetSalonId(e.target.value)} className="max-w-[110px] shrink-0 rounded-full border border-gray-300 bg-white px-2 py-1.5 text-[11px] font-medium text-gray-700 outline-none focus:border-[#0284c7]" title="Salon de destination du fichier">
-              {visibleSalons.map((s) => (<option key={s.id} value={s.id}>{s.name}</option>))}
-            </select>
-          )}
 
           <button
             type="button"
@@ -2318,6 +2334,9 @@ export default function SalonPage() {
     </main>
   );
 }
+
+
+
 
 
 
